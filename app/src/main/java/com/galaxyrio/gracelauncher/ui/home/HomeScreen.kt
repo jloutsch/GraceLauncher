@@ -36,9 +36,6 @@ import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -120,6 +117,7 @@ import com.galaxyrio.gracelauncher.ui.components.AppStack
 import com.galaxyrio.gracelauncher.ui.components.LauncherLayout
 import com.galaxyrio.gracelauncher.ui.components.horizontalPadding
 import com.galaxyrio.gracelauncher.ui.components.stableStatusBarInset
+import com.galaxyrio.gracelauncher.ui.components.desktopBottomInset
 import com.galaxyrio.gracelauncher.ui.components.eventRemainingText
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
 import com.galaxyrio.gracelauncher.ui.theme.rememberBatteryPercent
@@ -174,12 +172,8 @@ fun HomeScreen(
     val categoryIcons = uiState.appCategories.associate { it.key to it.icon }
     val entriesByKey = entries.associateBy { it.key }
     val favoriteFolders = (uiState.folders + uiState.favoriteFolders).associateBy { it.id }
-    var idleMediaDismissed by rememberSaveable(uiState.settings.mediaAlwaysVisible, uiState.settings.mediaPlayer) { mutableStateOf(false) }
-    LaunchedEffect(uiState.homeMedia?.sessionId, uiState.homeMedia?.revision) {
-        if (uiState.homeMedia != null) idleMediaDismissed = false
-    }
     val media = uiState.homeMedia ?: if (uiState.settings.mediaPlayer && uiState.settings.mediaAlwaysVisible &&
-        !idleMediaDismissed && !uiState.isLoadingSettings && !uiState.settingsLoadFailed) NowPlaying(
+        !uiState.isLoadingSettings && !uiState.settingsLoadFailed) NowPlaying(
         sessionId = IdleMediaSessionId, playerName = stringResource(R.string.settings_media_player),
         title = stringResource(R.string.media_idle_title), artist = stringResource(R.string.media_idle_summary),
         playing = false, canToggle = true, canPrevious = false, canNext = false,
@@ -241,7 +235,7 @@ fun HomeScreen(
     val drag: (Float) -> Unit = { delta -> if (delta != 0f) dragged = true; reorder.drag(delta) }
     val doubleTapSlop = remember(context, density) { android.view.ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat() }
     val minimumTop = stableStatusBarInset() + 8.dp
-    val bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    val bottomInset = desktopBottomInset()
     LaunchedEffect(editingLayout, homeLayout.homeOrder) {
         baselinePinned = true
         if (editingLayout && !homeLayout.baselineEnabled) listState.scrollToItem(0)
@@ -404,6 +398,7 @@ fun HomeScreen(
                             agendaEvents = if (uiState.settings.calendarAgenda) uiState.events else emptyList(),
                             tasks = uiState.tasks.tasks, showTasks = uiState.settings.calendar.tasksOrg.enabled,
                             taskPreferences = uiState.settings.calendar.tasksOrg,
+                            taskDaysAhead = uiState.settings.calendar.daysAhead,
                             onTaskClick = { onDateClick() },
                             calendarAboveClock = uiState.settings.calendarAboveClock,
                             deprioritizeAllDay = uiState.settings.calendar.deprioritizeAllDay,
@@ -421,10 +416,7 @@ fun HomeScreen(
                                 keepWhilePlaying = uiState.settings.mediaKeepWhilePlaying,
                                 dismissResistance = uiState.settings.dismissResistance,
                                 dismissThresholdDp = uiState.settings.dismissThresholdDp,
-                                onDismiss = { id, revision ->
-                                    if (id == IdleMediaSessionId) { idleMediaDismissed = true; true }
-                                    else onDismissMedia(id, revision).also { if (it) idleMediaDismissed = true }
-                                })
+                                onDismiss = if (uiState.settings.mediaAlwaysVisible) null else onDismissMedia)
                         }
                         widget != null -> PopupWidgetItem(widget, selected = selectedWidget == entry.key,
                             enabled = inputEnabled, editable = !homeLayout.editingLocked, haptics = uiState.settings.allowHapticFeedback,
@@ -461,7 +453,7 @@ fun HomeScreen(
                                 usageText = favoriteUsageLabel(app, uiState),
                                 onSwipeRight = { onAppShortcuts(app, it) }, gestures = rowGestures,
                                 highlighted = highlightedAppKey == app.key,
-                                notifications = uiState.notificationPreviewsFor(app),
+                                notifications = uiState.notificationsFor(app, expanded = false),
                                 showLabel = uiState.settings.listAppearance.showNames(favorites = true),
                                 categoryIcon = categoryIcon)
                         }

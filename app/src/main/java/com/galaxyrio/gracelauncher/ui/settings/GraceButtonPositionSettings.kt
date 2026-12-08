@@ -216,7 +216,7 @@ private fun GraceButtonPositionPreview(uiState: LauncherUiState, layout: GraceBu
                 } } finally { dragLayout = null }
             }) {
         previewOrigin?.let { preview ->
-            GraceButtonArtwork(artwork, design, bounds.size.dp,
+            GraceButtonArtwork(artwork, design, bounds.size.dp, trayShadowDesign = uiState.graceButtonApp?.trayShadowDesign,
                 modifier = Modifier.align(AbsoluteAlignment.TopLeft)
                     .absoluteOffset {
                         val current = (dragLayout ?: layout).bounds(viewportWidth, viewportHeight, topInset, bottomInset)

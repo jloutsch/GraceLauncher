@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.galaxyrio.gracelauncher.R
+import com.galaxyrio.gracelauncher.data.IconDesignerSource
 import com.galaxyrio.gracelauncher.data.icons.IconPackInfo
 import com.galaxyrio.gracelauncher.data.SearchNames
 import com.galaxyrio.gracelauncher.data.SearchQuery
@@ -47,7 +48,7 @@ import kotlinx.coroutines.isActive
 
 @Composable
 internal fun IconPackSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit, onDesigner: () -> Unit) {
-    val selected = uiState.settings.enabledIconPackPackages
+    val selected = uiState.settings.iconSourceOrder
     val installed = uiState.iconPacks.associateBy { it.packageName }
     val list = rememberLazyListState()
     val query = rememberTextFieldState()
@@ -65,7 +66,8 @@ internal fun IconPackSettings(uiState: LauncherUiState, actions: LauncherActions
     val reorder = remember(list) {
         FavoritesReorderState(list, selected, { order ->
             currentActions.updateSettings { settings ->
-                settings.withIconPacks(order + settings.enabledIconPackPackages.filterNot { it in order })
+                settings.withIconPacks(order.filter { it in settings.iconSourceOrder } +
+                    settings.iconSourceOrder.filterNot { it in order })
             }
         }) { if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     }
@@ -85,7 +87,7 @@ internal fun IconPackSettings(uiState: LauncherUiState, actions: LauncherActions
     }
     val enabled = LocalSettingsStorageState.current.canEdit && reorder.draggingKey == null
     fun toggle(packageName: String) = actions.updateSettings { settings ->
-        val order = settings.enabledIconPackPackages
+        val order = settings.iconSourceOrder
         settings.withIconPacks(if (packageName in order) order - packageName else order + packageName)
     }
     SettingsScaffold(stringResource(R.string.settings_icons), "icon_pack_settings", onBack, fixedCollapsed = true) { padding ->
@@ -120,12 +122,14 @@ internal fun IconPackSettings(uiState: LauncherUiState, actions: LauncherActions
                 val index = reorder.keys.indexOf(packageName)
                 val moveUp = stringResource(R.string.favorites_move_up)
                 val moveDown = stringResource(R.string.favorites_move_down)
-                val label = pack?.label ?: packageName
+                val designer = packageName == IconDesignerSource
+                val label = if (designer) stringResource(R.string.icon_designer_title) else pack?.label ?: packageName
                 PackChoice(pack, label, checked = true, tag = "icon_pack_selected:$packageName", enabled = enabled,
                     index = index, count = reorder.keys.size + 1, container = background,
-                    summary = if (pack == null && !uiState.isLoadingIconPacks && !uiState.iconPacksLoadFailed)
+                    summary = if (!designer && pack == null && !uiState.isLoadingIconPacks && !uiState.iconPacksLoadFailed)
                         stringResource(R.string.icon_pack_missing, label) else null,
-                    onToggle = { toggle(packageName) },
+                    onToggle = if (designer) null else ({ toggle(packageName) }),
+                    symbol = if (designer) LauncherSymbol.DesignServices else LauncherSymbol.Palette,
                     modifier = Modifier.then(if (dragging) Modifier else Modifier.animateItem())
                         .zIndex(if (dragging || reorder.drop?.key == packageName) 1f else 0f)
                         .graphicsLayer { translationY = offset }
@@ -188,12 +192,25 @@ internal fun IconPackSettings(uiState: LauncherUiState, actions: LauncherActions
 @Composable
 private fun PackChoice(
     pack: IconPackInfo?, label: String, checked: Boolean, tag: String, enabled: Boolean,
-    onToggle: () -> Unit, modifier: Modifier = Modifier, summary: String? = null,
+    onToggle: (() -> Unit)?, modifier: Modifier = Modifier, summary: String? = null,
     index: Int, count: Int, container: Color = MaterialTheme.colorScheme.surfaceBright,
     symbol: LauncherSymbol = LauncherSymbol.Palette, trailing: @Composable () -> Unit = {},
 ) {
     val shapes = ListItemDefaults.segmentedShapes(index, count)
     val colors = ListItemDefaults.segmentedColors(containerColor = container)
+    val leading: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Checkbox(checked, null, Modifier.size(24.dp), enabled = enabled && onToggle != null)
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                if (pack?.icon != null) Image(pack.icon, null, Modifier.fillMaxSize()) else LauncherIcon(symbol)
+            }
+        }
+    }
+    if (onToggle == null) {
+        SegmentedListItem(modifier = modifier.testTag(tag).semantics { selected = true },
+            shapes = shapes, colors = colors, leadingContent = leading, content = { Text(label) }, trailingContent = trailing)
+        return
+    }
     SegmentedListItem(
         checked = checked, onCheckedChange = { onToggle() }, enabled = enabled,
         modifier = modifier.testTag(tag),
@@ -202,14 +219,7 @@ private fun PackChoice(
         colors = colors.copy(selectedContainerColor = colors.containerColor, selectedContentColor = colors.contentColor,
             selectedLeadingContentColor = colors.leadingContentColor, selectedTrailingContentColor = colors.trailingContentColor,
             selectedSupportingContentColor = colors.supportingContentColor),
-        leadingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Checkbox(checked, null, Modifier.size(24.dp), enabled = enabled)
-                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    if (pack?.icon != null) Image(pack.icon, null, Modifier.fillMaxSize()) else LauncherIcon(symbol)
-                }
-            }
-        },
+        leadingContent = leading,
         content = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = summary?.let { { Text(it) } }, trailingContent = trailing,
     )

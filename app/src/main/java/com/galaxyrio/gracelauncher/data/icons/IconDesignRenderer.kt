@@ -21,6 +21,7 @@ import androidx.core.graphics.createBitmap
 import androidx.graphics.shapes.toPath
 import com.galaxyrio.gracelauncher.data.IconDesign
 import com.galaxyrio.gracelauncher.data.IconShape
+import com.galaxyrio.gracelauncher.data.FontShadowPreset
 import com.galaxyrio.gracelauncher.data.squareIconDimensions
 import kotlin.math.abs
 import kotlin.math.cos
@@ -65,6 +66,20 @@ internal class IconLayers(
         tinted = result
         return result
     }
+}
+
+/** Only a real tray casts a shadow. None here means Android's adaptive mask. */
+internal fun IconLayers.trayShadowDesign(style: IconDesign): IconDesign? {
+    if (style.trayShadow.preset == FontShadowPreset.None || style.trayShadow.opacity == 0) return null
+    val hasFlatTray = style.background != null && (style.addTray || style.themeIcons && monochrome != null)
+    if (!layered && !hasFlatTray) return null
+    val shape = when {
+        style.shape != IconShape.None || originalMask != null -> style.shape
+        !layered || style.addTray -> IconShape.Circle
+        else -> IconShape.Square
+    }
+    return IconDesign(shape = shape, pebbleRoundness = style.pebbleRoundness, cookieSides = style.cookieSides,
+        squareAspectRatio = style.squareAspectRatio, squareCornerRadius = style.squareCornerRadius, trayShadow = style.trayShadow)
 }
 
 internal fun iconLayers(drawable: Drawable, size: Int, themed: Boolean = false): IconLayers {
@@ -121,15 +136,18 @@ internal fun drawDesignedIcon(canvas: Canvas, layers: IconLayers, design: IconDe
     val canTheme = style.themeIcons && (layers.monochrome != null || style.themeUnsupportedIcons)
     val background = style.background?.resolve(themeBackground, appColors?.first, colorScheme)
     val foreground = style.foreground?.resolve(themeForeground, appColors?.second, colorScheme)?.takeIf { canTheme }
-    if (layers.layered) {
-        if (canTheme && background != null) canvas.drawColor(background)
-        else layers.background?.let { canvas.drawBitmap(it, 0f, 0f, paint) }
-    } else if (style.addTray) {
-        background?.let(canvas::drawColor)
-    } else if (canTheme && layers.monochrome != null && background != null) {
-        // A flat monochrome pack still has a themeable symbol and needs its theme tray.
-        if (style.shape == IconShape.None) canvas.clipPath(iconShapePath(IconShape.Circle, size = side.toFloat()))
-        canvas.drawColor(background)
+    val flatThemedTray = !layers.layered && canTheme && layers.monochrome != null && background != null
+    if (flatThemedTray && !style.addTray && style.shape == IconShape.None) {
+        canvas.clipPath(iconShapePath(IconShape.Circle, size = side.toFloat()))
+    }
+    val useTrayColor = if (layers.layered) canTheme else style.addTray || flatThemedTray
+    if (background != null && useTrayColor) {
+        val alpha = (Color.alpha(background) * style.trayOpacity + 50) / 100
+        canvas.drawColor((background and 0x00ffffff) or (alpha shl 24))
+    } else if (layers.background != null) {
+        paint.alpha = (255 * style.trayOpacity + 50) / 100
+        canvas.drawBitmap(layers.background, 0f, 0f, paint)
+        paint.alpha = 255
     }
     val scale = style.size / 100f * if (style.addTray && !layers.layered) .8f else 1f
     val centerX = side * (0.5f + style.x / 100f)

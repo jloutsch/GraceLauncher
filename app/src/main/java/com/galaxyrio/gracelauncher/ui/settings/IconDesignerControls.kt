@@ -81,7 +81,7 @@ internal fun LazyListScope.iconDesignerControls(
     val count = (when (style) {
         IconDisplayStyle.Hidden -> 1
         IconDisplayStyle.Dot -> 4
-        IconDisplayStyle.Full -> (if (all) 8 else 9) + (if (cookie || adjustableCorners) 1 else 0) +
+        IconDisplayStyle.Full -> (if (all) 10 else 11) + (if (cookie || adjustableCorners) 1 else 0) +
             (if (canAddTray) 1 else 0) + (if (showSuggestions && !all) 1 else 0) + (if (showDisplayModes) 1 else 0)
     }) + if (all) 1 else 0
     fun shortcutSetting(position: Int) {
@@ -250,6 +250,26 @@ internal fun LazyListScope.iconDesignerControls(
                 defaults.foreground, themeColors.second, appColors?.second, allowFromApp, enabled, "icon_designer_foreground",
                 colorModifier("foreground"), { onColor("foreground") }) { onChange(design.copy(foreground = defaults.foreground)) }
         }
+    }
+    val opacityIndex = index++
+    item("tray_opacity") {
+        DesignerSegment(opacityIndex, count, "icon_designer_tray_opacity_control") {
+            DesignerSlider(stringResource(R.string.icon_designer_tray_opacity), design.trayOpacity.toFloat(),
+                defaults.trayOpacity.toFloat(), 0f..100f, enabled, "icon_designer_tray_opacity") {
+                onChange(design.copy(trayOpacity = it.roundToInt()))
+            }
+        }
+    }
+    val shadowIndex = index++
+    item("tray_shadow") {
+        val title = stringResource(R.string.icon_designer_tray_shadow)
+        SettingsActionItem(title, design.trayShadow.preset.label(), shadowIndex, count, "icon_designer_tray_shadow",
+            enabled, modifier = colorModifier("trayShadow"),
+            trailing = {
+                ResetIconButton(title, enabled && design.trayShadow != defaults.trayShadow, "icon_designer_tray_shadow_reset") {
+                    onChange(design.copy(trayShadow = defaults.trayShadow))
+                }
+            }, onClick = { onColor("trayShadow") })
     }
     val invertIndex = index++
     item("invert_background") {
@@ -480,7 +500,7 @@ internal fun IconColorSource.label(): String = stringResource(when (this) {
 })
 
 @Composable
-private fun ResetIconButton(label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+internal fun ResetIconButton(label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
     IconButton(onClick, enabled = enabled, modifier = Modifier.size(48.dp).testTag(tag)) {
         Icon(painterResource(R.drawable.ms_restart_alt), stringResource(R.string.clock_reset_value, label))
     }

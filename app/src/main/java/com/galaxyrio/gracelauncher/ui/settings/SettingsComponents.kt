@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledIconButton
@@ -257,6 +258,21 @@ internal fun SettingsList(padding: PaddingValues, content: LazyListScope.() -> U
     )
 }
 
+internal fun LazyListScope.animatedSettingsItem(key: String, content: @Composable () -> Unit) {
+    item(key = key) {
+        Box(Modifier.animateItem(fadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec())) { content() }
+    }
+}
+
+@Composable
+internal fun connectedShapes(index: Int, count: Int) = when (index) {
+    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+    count - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+}
+
 @Composable
 internal fun SettingsHeading(text: String) {
     Text(
@@ -328,6 +344,7 @@ internal fun SettingsToggleItem(
     enabled: Boolean = true,
     leading: @Composable (() -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceBright,
+    defaultChecked: Boolean? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val shapes = ListItemDefaults.segmentedShapes(index = index, count = count)
@@ -357,11 +374,17 @@ internal fun SettingsToggleItem(
         supportingContent = if (summary == null) null else ({ Text(summary) }),
         // The whole segmented item is the sole toggle and accessibility target.
         trailingContent = {
-            Switch(
-                checked = checked, onCheckedChange = null,
-                enabled = enabled && LocalSettingsStorageState.current.canEdit,
-                modifier = Modifier.testTag("${tag}_switch"),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (defaultChecked != null) ResetIconButton(title,
+                    enabled && LocalSettingsStorageState.current.canEdit && defaultChecked != checked, "${tag}_reset") {
+                    onCheckedChange(defaultChecked)
+                }
+                Switch(
+                    checked = checked, onCheckedChange = null,
+                    enabled = enabled && LocalSettingsStorageState.current.canEdit,
+                    modifier = Modifier.testTag("${tag}_switch"),
+                )
+            }
         },
     )
 }

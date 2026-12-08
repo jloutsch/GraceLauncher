@@ -136,13 +136,8 @@ private fun MediaControlStyleOption(checked: Boolean, label: String, index: Int,
     )
 }
 
-private fun LazyListScope.mediaSetting(key: String, content: @Composable () -> Unit) {
-    item(key = "media_$key") {
-        Box(Modifier.animateItem(fadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-            fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-            placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec())) { content() }
-    }
-}
+private fun LazyListScope.mediaSetting(key: String, content: @Composable () -> Unit) =
+    animatedSettingsItem("media_$key", content)
 
 @Composable
 internal fun MediaCoverColorSetting(style: MediaPlayerStyle, index: Int, count: Int, enabled: Boolean, onClick: () -> Unit) {

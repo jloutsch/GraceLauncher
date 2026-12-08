@@ -2,6 +2,8 @@ package com.galaxyrio.gracelauncher
 
 import com.galaxyrio.gracelauncher.data.firstMatchingPackIcon
 import com.galaxyrio.gracelauncher.data.normalizeIconPackOrder
+import com.galaxyrio.gracelauncher.data.IconDesignerSource
+import com.galaxyrio.gracelauncher.data.LauncherSettings
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,5 +27,17 @@ class IconPackOrderTest {
 
     @Test fun blanksAndDuplicatesCannotAffectTheOrder() {
         assertEquals(listOf("second", "first"), normalizeIconPackOrder(listOf("", "second", " ", "first", "second")))
+    }
+
+    @Test fun designerPositionChangesPriorityWithoutChangingSourcePacks() {
+        val legacy = LauncherSettings(iconPackPackage = "first")
+        assertEquals(listOf(IconDesignerSource, "first"), legacy.iconSourceOrder)
+        assertFalse(legacy.packPrecedesDesigner("first"))
+        val ordered = legacy.withIconPacks(listOf("first", IconDesignerSource, "second", IconDesignerSource))
+        assertEquals(listOf("first", IconDesignerSource, "second"), ordered.iconSourceOrder)
+        assertEquals(listOf("first", "second"), ordered.enabledIconPackPackages)
+        assertTrue(ordered.packPrecedesDesigner("first"))
+        assertFalse(ordered.packPrecedesDesigner("second"))
+        assertFalse(ordered.packPrecedesDesigner(null))
     }
 }

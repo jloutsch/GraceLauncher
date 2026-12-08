@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +120,7 @@ internal fun WidgetScreen(
     val widgetStacks = uiState.folders.filter { it.isWidgetStack && it.key in byKey }.associateBy { it.key }
     val currentStackKeys by rememberUpdatedState(stacks.keys)
     val interactiveStackKeys by rememberUpdatedState(stacks.keys + widgetStacks.keys)
+    var expandedStacks by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val widgetKeys = entries.filter { it.widget != null }.map { it.key }.toSet()
     val inputEnabled = enabled && !uiState.isLoadingSettings && !uiState.settingsLoadFailed
     val editable = inputEnabled && !uiState.settings.widgetScreen.editingLocked
@@ -214,10 +216,13 @@ internal fun WidgetScreen(
         }
         val stackIconSize = 40f * appearance.iconSize / 100f
         val stackColumns = appStackColumns((maxWidth - side * 2 - gap).value, stackIconSize)
-        val stackRows = stacks.mapValues { (_, stack) ->
+        val expandAppStacks = uiState.settings.shortcutsFolders.expandAppStacks
+        val stackRows = stacks.mapValues { (key, stack) ->
             val count = uiState.popupItems(uiState.folderItem(stack), emptyList()).count { it.widget == null && uiState.findItem(it.key) != null }
-            // Fork: app stacks page instead of expanding, so they are one row plus page dots when they overflow.
-            ceil((appStackHeight(stackIconSize, paged = count > stackColumns) + gap.value) / cellHeight.value).toInt().coerceAtLeast(1)
+            // Fork: unless expanding is on, app stacks page instead, so they are one row plus page dots when they overflow.
+            val height = if (expandAppStacks) appStackHeight(appStackRows(count, stackColumns, key in expandedStacks), stackIconSize)
+                else pagedAppStackHeight(stackIconSize, paged = count > stackColumns)
+            ceil((height + gap.value) / cellHeight.value).toInt().coerceAtLeast(1)
         }
         val widgetStackSizes = widgetStacks.mapValues { (_, stack) ->
             // Fork: apps in a widget stack are pages too, so they count towards its page dots.
@@ -383,6 +388,8 @@ internal fun WidgetScreen(
                                 onLaunch = { item, bounds -> actions.launchAppAt?.invoke(item, bounds) ?: onLaunchApp(item) },
                                 onDetails = onAppDetails, onEdit = { onEditStack(stack) },
                                 enabled = enabled && !grid.busy, gridManaged = true,
+                                expanded = cell.key in expandedStacks,
+                                onExpandedChange = { open -> expandedStacks = if (open) expandedStacks + cell.key else expandedStacks - cell.key },
                                 modifier = Modifier.fillMaxWidth())
                             else if (entry.widget != null && hosted != null) {
                                 // Normal grid cells retain their previous inset externally; the

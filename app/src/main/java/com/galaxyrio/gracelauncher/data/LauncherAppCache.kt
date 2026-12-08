@@ -223,6 +223,7 @@ internal class LauncherAppCache(context: Context) {
         put("userSerial", app.userSerial); put("profileType", profileType(app).name)
         put("showWorkIndicator", app.showWorkIndicator); put("archived", app.isArchived)
         app.iconDisplay?.let { put("display", it.json()) }
+        app.trayShadowDesign?.let { put("trayShadowDesign", it.json()) }
         app.shortcut?.let { shortcut -> put("shortcut", JSONObject().apply {
             put("id", shortcut.id); put("package", shortcut.packageName); put("label", shortcut.label)
             put("activity", shortcut.activity?.flattenToString()); put("icon", encodeIcon(shortcut.icon))
@@ -247,6 +248,7 @@ internal class LauncherAppCache(context: Context) {
             englishLabel = optional("englishLabel"), folderId = optional("folder"), isAppStack = entry.getBoolean("stack"),
             isWidgetStack = entry.optBoolean("widgetStack"),
             iconDisplay = entry.optJSONObject("display")?.let { IconDisplaySettings.decode(it.toString()) },
+            trayShadowDesign = IconDesign.decode(entry.optJSONObject("trayShadowDesign")),
             user = profile?.user, userSerial = profile?.serial,
             isWorkProfile = profile?.type == LauncherProfileType.Work,
             isCloneProfile = profile?.type == LauncherProfileType.Clone,

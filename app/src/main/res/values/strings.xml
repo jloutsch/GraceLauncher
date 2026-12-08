@@ -107,7 +107,7 @@
     <string name="calendar_above_clock">Calendar above clock</string>
     <string name="media_enable">Enable media player</string>
     <string name="media_always_visible">Always show</string>
-    <string name="media_always_visible_summary">Keep the player visible even when nothing is playing</string>
+    <string name="media_always_visible_summary">Show the player even when idle and prevent swipe dismissal</string>
     <string name="media_fallback_app">App to open when no media is available</string>
     <string name="media_idle_title">Nothing playing</string>
     <string name="media_idle_summary">Tap play to resume</string>
@@ -256,6 +256,7 @@
     <string name="shortcut_permission">Set Grace as your default home app to see shortcuts provided by this app.</string>
     <string name="set_default_launcher">Set default launcher</string>
     <string name="choose_default_launcher">Choose default launcher</string>
+    <string name="restart_launcher">Restart launcher</string>
     <string name="shortcut_error">Couldn’t load or open this shortcut</string>
     <string name="no_shortcuts">This app hasn’t provided any shortcuts.</string>
     <string name="retry">Try again</string>
@@ -265,6 +266,9 @@
     <string name="screen_time">Screen time</string>
     <string name="add_to_category">Add to category</string>
     <string name="uninstall">Uninstall</string>
+    <string name="remove_shortcut">Remove shortcut</string>
+    <string name="remove_shortcut_confirmation">Remove “%1$s” from everywhere in Grace Launcher?</string>
+    <string name="remove_shortcut_failed">Couldn’t remove the shortcut. Make sure Grace is your default launcher and the profile is unlocked, then try again.</string>
     <string name="advanced">Advanced</string>
     <string name="rename_app">Rename app</string>
     <string name="rename_folder">Rename folder</string>
@@ -376,6 +380,30 @@
     <string name="popup_notification_suggested_replies">Suggested replies</string>
     <string name="popup_notification_progress">Progress notifications</string>
     <string name="notification_wider_details">Wider notification details</string>
+    <string name="notification_popups_heading">Pop-ups</string>
+    <string name="notification_indicators">Notification indicators</string>
+    <string name="notification_indicator_text">Text</string>
+    <string name="notification_indicator_dot">Dot</string>
+    <string name="notification_indicator_outline">Outline</string>
+    <string name="notification_indicator_shade">Shade</string>
+    <string name="notification_indicator_app_color">Use app color for indicators</string>
+    <string name="notification_outline_radius">Outline corner radius</string>
+    <string name="notification_dot_show_count">Show notification count</string>
+    <string name="notification_shade_opacity">Shade opacity</string>
+    <string name="notification_shade_blur">Blur background</string>
+    <string name="notification_shade_blur_requires_android_17">Blurring the Shade background requires Android 17 or later</string>
+    <string name="notification_badge_number" translatable="false">%1$d</string>
+    <string name="notification_badge_overflow" translatable="false">%1$d+</string>
+    <plurals name="notification_badge_count">
+        <item quantity="one">%1$d notification</item>
+        <item quantity="other">%1$d notifications</item>
+    </plurals>
+    <string name="app_has_notifications">Has notifications</string>
+    <string name="notification_center_icons">Center icons vertically</string>
+    <string name="notification_absolute_time">Show absolute notification time</string>
+    <string name="notification_show_popup_button">Show pop-up button</string>
+    <string name="notification_compact_arrow">Use a compact arrow</string>
+    <string name="notification_compact_arrow_summary">Place the arrow at the end of the title line</string>
     <string name="notification_wider_details_summary">Use the full width below the avatar in pop-ups</string>
     <string name="notification_reply_hint">Type a reply…</string>
     <string name="notification_reply_send">Send reply</string>
@@ -562,6 +590,8 @@
     <string name="settings_blur_wallpaper">Blur wallpaper</string>
     <string name="settings_blur_wallpaper_summary">Soften the wallpaper behind the app list</string>
     <string name="settings_wallpaper_blur_amount">Blur strength</string>
+    <string name="settings_wallpaper_effects_home">Also apply to home screen</string>
+    <string name="settings_wallpaper_effects_home_summary">Keep the dim and blur effects visible on the home screen</string>
     <string name="settings_blur_unavailable">Wallpaper blur is unavailable on this device or in the current system mode</string>
     <string name="settings_about_description">A calm, list-based Android launcher built with Kotlin and Jetpack Compose.</string>
     <string name="settings_version">Version %1$s</string>
@@ -646,6 +676,8 @@
     <string name="icon_designer_invert_background">Invert icon background detection</string>
     <string name="icon_designer_invert_background_summary">For flat images only: use light areas as the symbol instead of dark areas</string>
     <string name="icon_designer_tray_color">Tray color</string>
+    <string name="icon_designer_tray_opacity">Tray opacity</string>
+    <string name="icon_designer_tray_shadow">Tray shadow</string>
     <string name="icon_designer_symbol_color">Symbol color</string>
     <string name="icon_designer_original_color">Original color</string>
     <string name="icon_designer_custom_color">Custom color</string>
@@ -805,7 +837,7 @@
 
     <!-- Search -->
     <string name="settings_search">Search</string>
-    <string name="search_settings_summary">Apps, contacts, and suggestions</string>
+    <string name="search_settings_summary">Apps, contacts, shortcuts, and suggestions</string>
     <string name="search_enable">Enable search</string>
     <string name="search_open_settings">Search settings</string>
     <string name="search_suggestions">Search suggestions</string>
@@ -834,6 +866,24 @@
     <string name="search_internet_result">Search Internet</string>
     <string name="search_hidden_apps">Search hidden apps</string>
     <string name="search_hidden_apps_summary">Include apps hidden from the app list</string>
+    <string name="search_shortcuts">Shortcut search</string>
+    <string name="search_shortcuts_summary">System &amp; custom shortcuts</string>
+    <string name="search_calculator">Calculator</string>
+    <string name="search_calculator_summary">Show the result of an arithmetic expression, like 2 + 2, as the first search result. Tapping it copies the answer.</string>
+    <string name="search_custom_shortcuts">Custom shortcuts</string>
+    <string name="search_custom_shortcuts_empty">No custom shortcuts yet</string>
+    <string name="search_custom_shortcut_create">Create custom shortcuts</string>
+    <string name="search_custom_shortcut_add">Add shortcut</string>
+    <string name="search_custom_shortcut_duplicate">A shortcut with that name and target already exists</string>
+    <string name="search_calculator_copied">Copied %1$s</string>
+    <string name="search_custom_shortcut_delete">Delete shortcut %1$s</string>
+    <string name="search_custom_shortcut_name">Name</string>
+    <string name="search_custom_shortcut_target_app">Open an app</string>
+    <string name="search_custom_shortcut_target_url">Open a web link</string>
+    <string name="search_custom_shortcut_choose_app">Choose app</string>
+    <string name="search_custom_shortcut_url">Web link</string>
+    <string name="search_custom_shortcut_url_hint">Opens in your default browser.</string>
+    <string name="search_custom_shortcut_url_error">Enter a valid http:// or https:// link.</string>
     <string name="search_clear_query">Clear search</string>
     <string name="app_selection_fast_scroll">Quickly scroll through apps</string>
 
@@ -887,10 +937,26 @@
     <string name="font_delete_title">Delete fonts?</string>
     <string name="font_delete_summary">Delete %1$d imported fonts? Components using them will return to the default font.</string>
     <string name="settings_favorites_app_list">App list</string>
+    <string name="settings_notification_appearance">Pop-ups &amp; Notification</string>
+    <string name="notification_app_name_settings">Change this in App list settings</string>
+    <string name="notification_apps_in_popups">Apps in Pop-ups</string>
+    <string name="notification_popup_heading">Pop-up</string>
+    <string name="notification_title_label">Notification title</string>
+    <string name="notification_body_label">Notification body</string>
+    <string name="notification_title_font">Notification title font</string>
+    <string name="notification_body_font">Notification body font</string>
+    <string name="notification_title_size">Notification title size</string>
+    <string name="notification_body_size">Notification body size</string>
+    <string name="notification_title_opacity">Title opacity</string>
+    <string name="notification_body_opacity">Body opacity</string>
+    <string name="list_layout_heading">List layout</string>
+    <string name="list_symbol_heading">Symbol</string>
+    <string name="list_app_name_heading">App name</string>
     <string name="list_appearance_tab_list">List</string>
     <string name="list_appearance_tab_notification">Notification</string>
     <string name="list_preview_folder">Folder</string>
     <string name="list_preview_notification_title">Test</string>
+    <string name="list_preview_mark_read">Mark as read</string>
     <string name="list_preview_notification_text">This is a test message for checking how notifications are displayed.</string>
     <string name="list_app_spacing">App spacing</string>
     <string name="list_side_padding">List side margins</string>
@@ -901,7 +967,9 @@
     <string name="list_names_in_folders">Also apply inside folders</string>
     <string name="list_left_alphabet">Use from the left</string>
     <string name="shortcuts_folders_title">Shortcuts &amp; folders</string>
-    <string name="popups_title">Pop-ups</string>
+    <string name="popups_title">Pop-ups &amp; Notifications</string>
+    <string name="popup_list_gesture">Gestures in lists</string>
+    <string name="popup_inside_gesture">Gestures inside pop-ups</string>
     <string name="shortcuts_folders_enable">Enable app pop-ups</string>
     <string name="popup_silent_notifications">Silent notifications</string>
     <string name="popup_normal_notifications">Normal notifications</string>
@@ -958,6 +1026,8 @@
     <string name="app_stack_expand">Expand app stack</string>
     <string name="app_stack_collapse">Collapse app stack</string>
     <string name="app_stack_position">Page %1$d of %2$d</string>
+    <string name="app_stack_expand_setting">Expand app stacks</string>
+    <string name="app_stack_expand_setting_summary">Grow a full stack to show every app, instead of swiping through pages</string>
     <string name="app_stack_empty">Choose apps or shortcuts below.</string>
     <string name="widget_stack_create_summary">Several widgets in one space. Swipe to switch between them</string>
     <string name="widget_stack_rename">Rename widget stack</string>
@@ -1297,6 +1367,7 @@
     <string name="calendar_action_new_event">New event</string>
     <string name="calendar_action_new_task">New task</string>
     <string name="notification_reduce_repeated_senders">Reduce repeated sender information</string>
+    <string name="popup_action_dismiss_notification">Dismiss this notification</string>
     <string name="popup_confirm_multiple_apps">Confirm before clearing notifications from multiple apps</string>
     <string name="backup_in_progress">Please wait…</string>
 </resources>

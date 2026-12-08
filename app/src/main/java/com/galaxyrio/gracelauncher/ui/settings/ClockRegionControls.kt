@@ -717,13 +717,6 @@ internal fun <T : Enum<T>> OrderedIconChoices(
 }
 
 @Composable
-private fun connectedShapes(index: Int, count: Int) = when (index) {
-    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-    count - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-}
-
-@Composable
 internal fun ClockRegion.label(): String = stringResource(when (this) {
     ClockRegion.Primary -> R.string.clock_primary_region
     ClockRegion.Secondary -> R.string.clock_secondary_region

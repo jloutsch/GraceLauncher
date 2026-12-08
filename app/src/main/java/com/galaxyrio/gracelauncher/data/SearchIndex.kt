@@ -82,6 +82,11 @@ internal class SearchNames(labels: Iterable<String>) {
 
 internal fun LauncherApp.searchNames(): SearchNames = SearchNames(label, originalLabel, englishLabel)
 
+/** Keep the searchable labels with the exact shortcut snapshot they describe. */
+data class IndexedSearchShortcut(val app: LauncherApp) {
+    internal val names = app.searchNames()
+}
+
 /** Selectors retain package-name lookup without making it a searchable display-name alias. */
 internal class AppSearchIndex(app: LauncherApp) {
     private val names = app.searchNames()

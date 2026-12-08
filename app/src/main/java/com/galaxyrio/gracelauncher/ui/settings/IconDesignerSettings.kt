@@ -36,6 +36,7 @@ import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.LauncherIcon
 import com.galaxyrio.gracelauncher.ui.components.LauncherSymbol
 import com.galaxyrio.gracelauncher.ui.components.LauncherLayout
+import com.galaxyrio.gracelauncher.ui.components.AppIcon
 import com.galaxyrio.gracelauncher.ui.components.horizontalPadding
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherTypography
@@ -70,6 +71,7 @@ internal fun IconDesignerPreview(
                 } else if (rowDisplay.style == IconDisplayStyle.Full) {
                     DesignerPreviewIcon(selectedApp, layers, design, dynamicColors, 160.dp * (design.iconSize / 100f),
                         Modifier.testTag("icon_designer_selected_app"), draggable = enabled, onChange = onChange, themeColors = themeColors,
+                        previewScale = if (selectedApp.isGraceButton) 160f / 54f else 4f,
                         appColors = rememberDesignerAppColors(selectedApp, uiState.settings, store))
                 } else {
                     Row(Modifier.testTag("icon_designer_display_result").padding(horizontal = 20.dp),
@@ -115,11 +117,13 @@ private fun AllIconsPreview(uiState: LauncherUiState, choice: ItemIcon, store: I
                     .semantics(mergeDescendants = true) { contentDescription = "${categories[row]} · $label" }
                     .padding(LauncherLayout.ContentInset), verticalAlignment = Alignment.CenterVertically) {
                     // Rows preview the resolved display: per-item override, else the shared draft.
-                    val rowDisplay = app?.let { uiState.itemIcons[it.key]?.display?.resolve(appearance.iconDisplay) }
+                    val packWins = uiState.settings.packPrecedesDesigner(app?.themeIconPackPackage)
+                    val rowDisplay = if (packWins) IconDisplaySettings() else app?.let { uiState.itemIcons[it.key]?.display?.resolve(appearance.iconDisplay) }
                         ?: appearance.iconDisplay
                     if (rowDisplay.style != IconDisplayStyle.Hidden) {
                         Box(Modifier.testTag("icon_designer_icon:$row:0")) {
-                            if (app != null) DesignerDisplayRowIcon(app, uiState, choice, store, dynamicColors, themeColors, iconSize, rowDisplay)
+                            if (app != null && packWins) AppIcon(app, size = iconSize, applyDisplaySize = false, display = rowDisplay)
+                            else if (app != null) DesignerDisplayRowIcon(app, uiState, choice, store, dynamicColors, themeColors, iconSize, rowDisplay)
                             else DesignerSampleDisplayIcon(row, choice, dynamicColors, themeColors, iconSize, rowDisplay, uiState.settings, store)
                         }
                         Spacer(Modifier.width(LauncherLayout.IconLabelGap))

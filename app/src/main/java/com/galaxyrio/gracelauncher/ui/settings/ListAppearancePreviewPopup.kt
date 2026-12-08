@@ -2,7 +2,6 @@ package com.galaxyrio.gracelauncher.ui.settings
 
 import com.galaxyrio.gracelauncher.ui.theme.LocalFontShadowEnabled
 import android.content.ComponentName
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -16,7 +15,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.graphics.drawable.toBitmap
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.FolderPlacement
 import com.galaxyrio.gracelauncher.data.LauncherApp
@@ -25,11 +23,14 @@ import com.galaxyrio.gracelauncher.data.ListAppearance
 import com.galaxyrio.gracelauncher.data.NotificationDisplay
 import com.galaxyrio.gracelauncher.data.ShortcutResult
 import com.galaxyrio.gracelauncher.data.ShortcutStatus
+import com.galaxyrio.gracelauncher.data.icons.IconDominantColor
+import com.galaxyrio.gracelauncher.data.icons.renderIcon
 import com.galaxyrio.gracelauncher.data.notifications.AppNotification
+import com.galaxyrio.gracelauncher.data.notifications.AppNotificationAction
+import com.galaxyrio.gracelauncher.data.notifications.NotificationActionResult
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.performPopupGesture
-import com.galaxyrio.gracelauncher.ui.popupGestureTarget
 import com.galaxyrio.gracelauncher.ui.resolvePopupGesture
 import com.galaxyrio.gracelauncher.ui.components.AppRowGestures
 import com.galaxyrio.gracelauncher.ui.components.LocalListAppearance
@@ -41,6 +42,9 @@ import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
 import com.galaxyrio.gracelauncher.ui.theme.rememberLauncherAppearance
 import kotlinx.coroutines.launch
 
+private const val FirstPreviewNotification = "list-preview:notification-first"
+private const val MarkReadAction = "mark-read"
+
 internal class ListAppearancePreviewPanel(
     val anchor: Rect,
     val app: LauncherApp? = null,
@@ -49,7 +53,7 @@ internal class ListAppearancePreviewPanel(
 )
 
 @Stable
-internal class ListAppearancePreviewState {
+internal class ListAppearancePreviewState(val showNotifications: Boolean) {
     internal val postedAt = System.currentTimeMillis()
     internal var panel by mutableStateOf<ListAppearancePreviewPanel?>(null)
         private set
@@ -107,9 +111,6 @@ internal class ListAppearancePreviewState {
     }
 }
 
-@Composable
-internal fun rememberListAppearancePreviewState(): ListAppearancePreviewState = remember { ListAppearancePreviewState() }
-
 internal data class ListAppearancePreviewContent(
     val ordinaryApp: LauncherApp,
     val folder: LauncherFolder,
@@ -124,6 +125,7 @@ internal fun rememberListAppearancePreviewContent(uiState: LauncherUiState, stat
     val folderName = stringResource(R.string.list_preview_folder)
     val title = stringResource(R.string.list_preview_notification_title)
     val text = stringResource(R.string.list_preview_notification_text)
+    val markRead = stringResource(R.string.list_preview_mark_read)
     val candidates = remember(uiState.apps, uiState.effectiveHiddenAppKeys) {
         uiState.apps.filter {
             it.folderId == null && it.shortcut == null && it.user == null && !it.isLauncherSettings &&
@@ -134,12 +136,13 @@ internal fun rememberListAppearancePreviewContent(uiState: LauncherUiState, stat
         // Use the launcher's actual icon while the installed-app artwork is still loading.
         val context = LocalContext.current
         val appName = stringResource(R.string.app_name)
-        val icon = remember(context) { context.applicationInfo.loadIcon(context.packageManager).toBitmap(96, 96).asImageBitmap() }
-        remember(context, appName, icon) {
-            listOf(LauncherApp(ComponentName(context.packageName, "Preview"), appName, icon))
+        remember(context, appName) {
+            val bitmap = renderIcon(context.applicationInfo.loadIcon(context.packageManager), 96)
+            listOf(LauncherApp(ComponentName(context.packageName, "Preview"), appName, bitmap.asImageBitmap(),
+                originalIconColor = IconDominantColor.of(bitmap)))
         }
     } else candidates
-    val content = remember(state, sources, folderName, title, text) {
+    val content = remember(state, sources, folderName, title, text, markRead) {
         // Preserve the real app's complete rendered artwork, monochrome data and display overrides.
         // Separate sample identities keep the two notification scenarios independent.
         fun sampleApp(index: Int, packageName: String) = sources[index % sources.size]
@@ -153,19 +156,20 @@ internal fun rememberListAppearancePreviewContent(uiState: LauncherUiState, stat
             sampleApp(0, "list.preview.app0"),
             LauncherFolder("list-preview", folderName, apps.map(LauncherApp::key), FolderPlacement.AppList),
             apps,
-            listOf(
+            if (state.showNotifications) listOf(
                 AppNotification("list-preview:messages", apps[0].packageName, title, text,
                     state.postedAt, 0L, canDismiss = true, canOpen = true),
                 AppNotification("list-preview:calendar", apps[1].packageName, title, text,
                     state.postedAt, 0L, canDismiss = true, canOpen = true),
-            ),
+            ) else emptyList(),
             notificationApp,
-            listOf(
-                AppNotification("list-preview:notification-first", notificationApp.packageName, title, text,
-                    state.postedAt, 0L, canDismiss = true, canOpen = true),
+            if (state.showNotifications) listOf(
+                AppNotification(FirstPreviewNotification, notificationApp.packageName, title, text,
+                    state.postedAt, 0L, canDismiss = true, canOpen = true,
+                    actions = listOf(AppNotificationAction(MarkReadAction, markRead))),
                 AppNotification("list-preview:notification-second", notificationApp.packageName, title, text,
                     state.postedAt, 0L, canDismiss = true, canOpen = true),
-            ),
+            ) else emptyList(),
         )
     }
     return content.copy(
@@ -192,7 +196,11 @@ private fun rememberListPreviewActions(state: ListAppearancePreviewState) = reme
     val ready = ShortcutResult(ShortcutStatus.Ready)
     LauncherActions(shortcuts = { ready }, cachedShortcuts = { ready },
         dismissNotification = state::dismissNotification,
-        openNotification = { key, revision -> revision == 0L && key !in state.dismissedNotifications })
+        openNotification = { key, revision -> revision == 0L && key !in state.dismissedNotifications },
+        performNotificationAction = { key, revision, action, text, fromChoice ->
+            if (key == FirstPreviewNotification && action == MarkReadAction && text == null && !fromChoice &&
+                state.dismissNotification(key, revision)) NotificationActionResult.Sent else NotificationActionResult.Unavailable
+        })
 }
 
 @Composable
@@ -206,15 +214,12 @@ internal fun rememberListPreviewGestures(sampleState: LauncherUiState, state: Li
     }
     return AppRowGestures(
         onLaunchAt = state::openNotificationApp,
-        resolveGesture = { owner, gesture, notification -> latest.resolvePopupGesture(owner, gesture, notification, actions.cachedShortcuts) },
+        resolveGesture = { owner, gesture, notification -> latest.resolvePopupGesture(owner, gesture, notification, cachedShortcuts = actions.cachedShortcuts) },
         onGesture = { owner, gesture, bounds, notification -> scope.launch {
             performPopupGesture(owner, gesture, notification, state = { latest }, actions = { actions },
                 canContinue = { state.panel == null }, openPopup = { open(it, bounds) }, launchItem = { open(it, bounds) })
         } },
         onDrag = state::dragNotificationApp,
-        onNotificationDrag = { owner, notification, bounds, expanded ->
-            latest.popupGestureTarget(owner, notification)?.let { state.dragNotificationApp(it.app, bounds, expanded) }
-        },
         onDragEnd = state::finishNotificationAppDrag,
     )
 }
@@ -233,10 +238,6 @@ internal fun ListAppearancePreviewPopup(
     // Only sample notifications are dismissed; no platform notification action is called.
     val sampleState = rememberListPreviewUiState(uiState, list, content)
     val actions = rememberListPreviewActions(state)
-    BackHandler {
-        current.reveal.dragging = false
-        current.reveal.expanded = false
-    }
     // This overlay is outside the inline preview's composition locals. Supply its
     // current notification settings here too, so the real popup layout stays in sync.
     CompositionLocalProvider(

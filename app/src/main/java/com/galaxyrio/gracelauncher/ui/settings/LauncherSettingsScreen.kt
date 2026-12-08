@@ -68,6 +68,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.LauncherApp
+import com.galaxyrio.gracelauncher.data.PopupGestureScope
 import com.galaxyrio.gracelauncher.data.icons.GraceButtonIcon
 import com.galaxyrio.gracelauncher.data.GraceButtonAction
 import com.galaxyrio.gracelauncher.data.GraceButtonGesture
@@ -91,13 +92,13 @@ internal const val OpenedFromSearchKey = "opened_from_search"
 
 internal enum class SettingsPage {
     Root, Productivity, Clock, ClockStyle, Calendar, CalendarSources, CalendarApp, Weather, WeatherApp, Themes, Advanced, Backup, Language, About, HiddenApps, Folders, FolderEditor,
-    Changelog, Licenses, AppLicense, IconPacks, IconDesigner, IconDesignerApp, PrivateSpace, PrivateSpaceEditor, Search,
-    MediaPlayer, GraceButton, GraceAction, GraceApp, GraceShortcut, GraceFolder, Gestures, WorkProfile, WorkProfileEditor,
-    LabGraceButton, LabGesture, LabPopup, LabAccessibility, LabDismiss, Fonts, FontColors, FontShadow, ListAppearance, Alphabet, ShortcutsFolders, AppStacks, WidgetStacks,
+    Changelog, Licenses, AppLicense, IconPacks, IconDesigner, IconDesignerApp, PrivateSpace, PrivateSpaceEditor, Search, ShortcutSearch,
+    MediaPlayer, MediaPlayerApp, GraceButton, GraceAction, GraceApp, GraceShortcut, GraceFolder, Gestures, WorkProfile, WorkProfileEditor,
+    LabGraceButton, LabGesture, LabPopup, LabAccessibility, LabDismiss, Fonts, FontColors, FontShadow, ListAppearance, NotificationAppearance, Alphabet, ShortcutsFolders, AppStacks, WidgetStacks,
     GraceButtonAppearance, GraceButtonPosition, AgendaAppearance, SearchAppearance, MediaPlayerAppearance,
     WidgetScreen, WidgetScreenEditor, HomeScreen, Homepage, AppList, FeedScreen, StatusScreen, DigitalWellbeing, TabletsFoldables,
     Wallpaper, WallpaperDesigner, Screens,
-    AppCategories, CategoryEditor, TasksOrg, TaskLists,
+    AppCategories, CategoryEditor, TasksOrg, TaskLists, ListPopupGestures, InsidePopupGestures,
 }
 
 /** The window's existing system-bar owner follows the active settings surface. */
@@ -185,7 +186,7 @@ fun LauncherSettingsScreen(
             alpha = 1f - rootExit.value
             translationX = distance * direction * rootExit.value
         }.background(if (currentEntry?.destination?.route in listOf(SettingsPage.ClockStyle.name, SettingsPage.IconDesigner.name,
-            SettingsPage.ListAppearance.name, SettingsPage.Alphabet.name, SettingsPage.GraceButtonAppearance.name, SettingsPage.GraceButtonPosition.name,
+            SettingsPage.ListAppearance.name, SettingsPage.NotificationAppearance.name, SettingsPage.Alphabet.name, SettingsPage.GraceButtonAppearance.name, SettingsPage.GraceButtonPosition.name,
             SettingsPage.MediaPlayerAppearance.name, SettingsPage.FontShadow.name))
             Color.Transparent else MaterialTheme.colorScheme.surfaceContainer),
         enterTransition = { settingsEnter(distance) },
@@ -260,11 +261,17 @@ fun LauncherSettingsScreen(
                     SettingsPage.FeedScreen -> SettingsPlaceholder(stringResource(R.string.settings_feed_screen), "feed_screen_settings", back)
                     SettingsPage.StatusScreen -> SettingsPlaceholder(stringResource(R.string.settings_status_screen), "status_screen_settings", back)
                     SettingsPage.Clock -> ClockSettings(uiState, actions, back) { navigate(SettingsPage.ClockStyle) }
-                    SettingsPage.Search -> SearchSettingsScreen(uiState, actions, back)
-                    SettingsPage.ShortcutsFolders -> ShortcutsFoldersSettingsScreen(uiState, actions, back)
+                    SettingsPage.Search -> SearchSettingsScreen(uiState, actions, back) { navigate(SettingsPage.ShortcutSearch) }
+                    SettingsPage.ShortcutSearch -> ShortcutSearchSettings(uiState, actions, back)
+                    SettingsPage.ShortcutsFolders -> ShortcutsFoldersSettingsScreen(uiState, actions, back, navigate)
+                    SettingsPage.ListPopupGestures -> PopupGestureSettingsScreen(uiState, actions, back, PopupGestureScope.List)
+                    SettingsPage.InsidePopupGestures -> PopupGestureSettingsScreen(uiState, actions, back, PopupGestureScope.InsidePopup)
                     SettingsPage.WidgetScreen -> WidgetScreenSettingsPage(uiState, actions, back) { navigate(SettingsPage.WidgetScreenEditor) }
                     SettingsPage.WidgetScreenEditor -> com.galaxyrio.gracelauncher.ui.overlays.WidgetScreenEditor(uiState, actions, back)
-                    SettingsPage.MediaPlayer -> MediaPlayerSettings(uiState, actions, back) { navigate(SettingsPage.MediaPlayerAppearance) }
+                    SettingsPage.MediaPlayer -> MediaPlayerSettings(uiState, actions, back,
+                        onChooseApp = { navigate(SettingsPage.MediaPlayerApp) },
+                        onAppearance = { navigate(SettingsPage.MediaPlayerAppearance) })
+                    SettingsPage.MediaPlayerApp -> MediaPlayerAppSettings(uiState, actions, back)
                     SettingsPage.GraceButton, SettingsPage.Gestures -> GraceButtonSettingsScreen(uiState, actions, back,
                         home = page == SettingsPage.Gestures, onAppearance = { navigate(SettingsPage.GraceButtonAppearance) }) { gesture ->
                         if (isCurrent()) navController.navigate("${SettingsPage.GraceAction.name}/${gesture.name}?home=${page == SettingsPage.Gestures}") { launchSingleTop = true }
@@ -334,6 +341,7 @@ fun LauncherSettingsScreen(
                     SettingsPage.Themes -> ThemeSettings(uiState, actions, back,
                         onClockStyle = { navigate(SettingsPage.ClockStyle) }, onIconPacks = { navigate(SettingsPage.IconPacks) },
                         onFonts = { navigate(SettingsPage.Fonts) }, onListAppearance = { navigate(SettingsPage.ListAppearance) },
+                        onNotificationAppearance = { navigate(SettingsPage.NotificationAppearance) },
                         onWallpaper = { navigate(SettingsPage.Wallpaper) },
                         onAlphabet = { navigate(SettingsPage.Alphabet) }, onGraceButton = { navigate(SettingsPage.GraceButtonAppearance) },
                         onAgenda = { navigate(SettingsPage.AgendaAppearance) }, onSearch = { navigate(SettingsPage.SearchAppearance) },
@@ -356,6 +364,8 @@ fun LauncherSettingsScreen(
                     SettingsPage.WallpaperDesigner -> SettingsPlaceholder(stringResource(R.string.settings_wallpaper_designer),
                         "wallpaper_designer", back)
                     SettingsPage.ListAppearance -> ListAppearanceSettings(uiState, actions, back) { navigate(SettingsPage.Fonts) }
+                    SettingsPage.NotificationAppearance -> NotificationAppearanceSettings(uiState, actions, back,
+                        onAppList = { navigate(SettingsPage.ListAppearance) }, onManageFonts = { navigate(SettingsPage.Fonts) })
                     SettingsPage.Alphabet -> AlphabetSettings(uiState, actions, back) { navigate(SettingsPage.Fonts) }
                     SettingsPage.IconPacks -> IconPackSettings(uiState, actions, back) { navigate(SettingsPage.IconDesigner) }
                     SettingsPage.IconDesigner -> {

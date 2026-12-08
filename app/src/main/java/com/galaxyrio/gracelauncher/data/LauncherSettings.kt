@@ -71,9 +71,15 @@ data class LauncherSettings(
     val preferNonAccessibility: Boolean = false,
     val calendar: CalendarPreferences = CalendarPreferences(),
 ) {
-    /** Icon designer overrides precede this order; system icons always follow it. */
-    val enabledIconPackPackages: List<String>
-        get() = normalizeIconPackOrder(iconPackPackages.ifEmpty { listOfNotNull(iconPackPackage) })
+    /** System icons implicitly follow these sources. Keep package lookups free of the designer entry. */
+    internal val iconSourceOrder = normalizeIconPackOrder(iconPackPackages.ifEmpty { listOfNotNull(iconPackPackage) }).let {
+        if (IconDesignerSource in it) it else listOf(IconDesignerSource) + it
+    }
+    val enabledIconPackPackages = iconSourceOrder.filterNot { it == IconDesignerSource }
+    private val packsBeforeDesigner = iconSourceOrder.takeWhile { it != IconDesignerSource }
+
+    internal fun packPrecedesDesigner(matchedPackage: String?): Boolean =
+        matchedPackage != null && matchedPackage in packsBeforeDesigner
 
     /** Shared icon display lives inside the bulk design, same shape as per-app overrides. */
     val iconDisplay: IconDisplaySettings

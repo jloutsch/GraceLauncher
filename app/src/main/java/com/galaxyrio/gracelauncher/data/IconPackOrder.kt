@@ -1,5 +1,8 @@
 package com.galaxyrio.gracelauncher.data
 
+// Not an Android package name. Older orders without this entry put the designer first.
+internal const val IconDesignerSource = "@icon-designer"
+
 internal fun normalizeIconPackOrder(packages: List<String>): List<String> =
     packages.filter(String::isNotBlank).distinct()
 

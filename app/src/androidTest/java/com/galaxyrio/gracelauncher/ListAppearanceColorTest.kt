@@ -2,9 +2,17 @@ package com.galaxyrio.gracelauncher
 
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.galaxyrio.gracelauncher.data.IconColor
 import com.galaxyrio.gracelauncher.data.ListAppearance
 import com.galaxyrio.gracelauncher.data.LauncherSettings
@@ -23,6 +31,95 @@ class ListAppearanceColorTest {
     @get:Rule val compose = createComposeRule()
     private var state by mutableStateOf(LauncherUiState())
 
+    @Test fun listSymbolAndNameEditsLeaveNotificationTextIndependent() {
+        val old = ListAppearance.decode("""{"fontId":"system","fontSize":20,"fontColor":{"argb":-1}}""")
+        assertEquals(old.appNameText, old.notificationText)
+        assertEquals(old.appNameText.copy(size = 18), old.symbolText)
+        state = state.copy(settings = state.settings.copy(listAppearance = old))
+        showSettings("Themes")
+        scrollTo("settings_list_appearance", "settings_list").performClick()
+
+        fun listControl(tag: String) = scrollTo(tag, "list_appearance_controls")
+        val category = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription) and
+            hasAnyAncestor(hasTestTag("list_preview_category")), useUnmergedTree = true)
+        val originalIconSize = category.fetchSemanticsNode().boundsInRoot.width
+        listControl("list_symbol_font_size_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(28f) }
+        assertTrue(category.fetchSemanticsNode().boundsInRoot.width > originalIconSize)
+        listControl("list_symbol_font").performClick()
+        val josefin = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.font_josefin)
+        compose.onNode(hasText(josefin) and hasAnyAncestor(hasTestTag("list_symbol_font_picker"))).performClick()
+        listControl("list_symbol_font_color").performClick()
+        compose.onNodeWithTag("icon_designer_color_source:Fixed", true).performClick()
+        compose.onNodeWithTag("icon_designer_hex").performTextReplacement("FF0055")
+        compose.onNodeWithTag("settings_back").performClick()
+        val symbolColor = Color(0xFFFF0055)
+        val letter = nodeText("list_preview_section").layoutInput.style
+        assertEquals(28.sp, letter.fontSize)
+        assertEquals(symbolColor, letter.color)
+        val pixels = category.performScrollTo().captureToImage().toPixelMap()
+        assertTrue((0 until pixels.height).any { y -> (0 until pixels.width).any { x -> pixels[x, y].toArgb() == symbolColor.toArgb() } })
+        listControl("list_font_size_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
+        val saved = compose.runOnIdle { state.settings.listAppearance }
+        assertEquals(30, saved.fontSize)
+        assertEquals("josefin_sans", saved.symbolText.fontId)
+        assertEquals(old.notificationText, saved.notificationText)
+        assertEquals(saved, ListAppearance.decode(saved.encode()))
+
+        compose.onNodeWithTag("settings_back").performClick()
+        scrollTo("settings_notification_appearance", "settings_list").performClick()
+        val title = nodeText("app:list.preview.notifications/Sample:label").layoutInput
+        assertEquals(30.sp, title.style.fontSize)
+        assertEquals(20.sp, title.text.spanStyles.single().item.fontSize)
+        val body = nodeText("notification_preview:list-preview:notification-first:body").layoutInput.style
+        assertEquals(18.sp, body.fontSize)
+        assertEquals(Color.White.copy(alpha = 0.88f), body.color)
+        assertNotEquals(letter.fontFamily, body.fontFamily)
+    }
+
+    @Test fun notificationFontAndColorControlsStyleOnlyTheSelectedText() {
+        showSettings("NotificationAppearance")
+        val font = compose.onNodeWithTag("notification_tab:Font")
+        font.performClick()
+        scrollTo("notification_app_name", "notification_font_controls").performClick()
+        compose.onNodeWithTag("list_appearance_controls").assertExists()
+        compose.onNodeWithTag("settings_back").performClick()
+        font.assertIsSelected()
+
+        fun setSlider(controls: String, tag: String, value: Float) {
+            scrollTo(tag, controls).performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
+        }
+        scrollTo("notification_font:ListTitle", "notification_font_controls").performClick()
+        val josefin = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.font_josefin)
+        compose.onNode(hasText(josefin) and hasAnyAncestor(hasTestTag("notification_font_picker"))).performClick()
+        setSlider("notification_font_controls", "notification_size:ListTitle_slider", 23f)
+        setSlider("notification_font_controls", "notification_size:ListBody_slider", 18f)
+        val sample = "notification_preview:list-preview:notification-first"
+        assertEquals(23.sp, nodeText("$sample:title").layoutInput.style.fontSize)
+        assertEquals(18.sp, nodeText("$sample:body").layoutInput.style.fontSize)
+
+        compose.onNodeWithTag("notification_tab:Color").performClick()
+        scrollTo("notification_color:ListBody", "notification_color_controls").performClick()
+        compose.onNodeWithTag("icon_designer_color_source:Fixed", true).performClick()
+        compose.onNodeWithTag("icon_designer_hex").performTextReplacement("F15C42")
+        compose.onNodeWithTag("settings_back").performClick()
+        setSlider("notification_color_controls", "notification_opacity:ListBody_slider", 36f)
+        val bodyColor = Color(0xFFF15C42).copy(alpha = .36f)
+        assertEquals(bodyColor, nodeText("$sample:body").layoutInput.style.color)
+        assertNotEquals(bodyColor, nodeText("$sample:title").layoutInput.style.color)
+        val appName = nodeText("app:list.preview.notifications/Sample:label").layoutInput
+        assertEquals(16.sp, appName.style.fontSize)
+        assertEquals(16.sp, appName.text.spanStyles.single().item.fontSize)
+        compose.runOnIdle {
+            val saved = state.settings.listAppearance
+            assertEquals(saved, ListAppearance.decode(saved.encode()))
+            assertEquals("josefin_sans", saved.notificationTitle.list.fontId)
+            assertEquals(ListAppearance().notificationBody.popup, saved.notificationBody.popup)
+            assertNull(saved.notificationBody.popupAppColor)
+        }
+        scrollTo("notification_opacity:ListBody_slider_reset", "notification_color_controls").performClick()
+        assertEquals(Color(0xFFF15C42).copy(alpha = .88f), nodeText("$sample:body").layoutInput.style.color)
+    }
+
     @Test fun overlayColorRoundTripsIndependentlyAndOldSettingsKeepAutomaticTint() {
         assertNull(ListAppearance.decode(null).wallpaperDimColor)
         assertNull(ListAppearance.decode("""{"fontSize":20,"fontColor":{"argb":-1}}""").wallpaperDimColor)
@@ -30,6 +127,8 @@ class ListAppearanceColorTest {
             val original = ListAppearance(fontColor = IconColor(-1), fontSize = 20, wallpaperDimColor = color)
             assertEquals(original, ListAppearance.decode(original.encode()))
         }
+        assertFalse(ListAppearance.decode(null).wallpaperEffectsOnHome)
+        assertTrue(ListAppearance.decode(ListAppearance(wallpaperEffectsOnHome = true).encode()).wallpaperEffectsOnHome)
         val legacy = ListAppearance.decode("""{"fontColor":{"argb":-1,"dynamic":true},"wallpaperDimColor":{"argb":-1,"dynamic":true}}""")
         assertEquals(IconColor.Theme, legacy.fontColor)
         assertEquals(IconColor.Theme, legacy.wallpaperDimColor)
@@ -124,8 +223,16 @@ class ListAppearanceColorTest {
         }
     }
 
-    private fun scrollTo(tag: String, controls: String = "wallpaper_controls") =
+    private fun nodeText(tag: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
+    }
+
+    private fun scrollTo(tag: String, controls: String = "wallpaper_controls"): SemanticsNodeInteraction {
         compose.onNodeWithTag(controls).performScrollToNode(hasTestTag(tag))
+        return compose.onNodeWithTag(tag)
+    }
 
     private fun showSettings(initialPage: String = "Wallpaper") {
         compose.setContent {

@@ -24,11 +24,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.IconColor
 import com.galaxyrio.gracelauncher.data.IconDesign
 import com.galaxyrio.gracelauncher.data.IconDisplaySettings
+import com.galaxyrio.gracelauncher.data.FontShadowPreset
+import com.galaxyrio.gracelauncher.ui.theme.LocalFontColors
 import com.galaxyrio.gracelauncher.data.ItemIcon
 import com.galaxyrio.gracelauncher.data.LauncherApp
 import com.galaxyrio.gracelauncher.data.icons.IconLayers
@@ -155,6 +158,7 @@ internal fun IconDesignerSettings(
     val back: () -> Unit = {
         if (!saving) when {
             sourcePicker -> sourcePicker = false
+            colorPicker == "trayShadowColor" -> colorPicker = "trayShadow"
             colorPicker != null -> colorPicker = null
             page == DesignerPage.Data && selection.isNotEmpty() -> selection = emptyList()
             else -> request("exit")
@@ -325,6 +329,7 @@ private fun DesignerControlsPane(all: Boolean, choice: ItemIcon, layered: Boolea
     val heroBounds = remember(heroSpec) { BoundsTransform { _, _ -> heroSpec } }
     val shape = ListItemDefaults.segmentedShapes(0, 1).shape
     val list = rememberLazyListState()
+    val shadowList = rememberLazyListState()
     SharedTransitionLayout(modifier.fillMaxWidth().settingsPreviewScrim()
         .padding(start = 16.dp, top = 16.dp, end = 16.dp).clipToBounds()) {
         AnimatedContent(color, modifier = Modifier.fillMaxSize(),
@@ -345,6 +350,38 @@ private fun DesignerControlsPane(all: Boolean, choice: ItemIcon, layered: Boolea
                     }, onSuggestion = onSuggestion, onPositionAndSize = onPositionAndSize,
                     colorModifier = { field -> Modifier.sharedBounds(rememberSharedContentState("color:$field"), visibility,
                         boundsTransform = heroBounds, clipInOverlayDuringTransition = OverlayClip(shape)) })
+            } else if (activeColor == "trayShadow") {
+                val colorModifier = Modifier.sharedBounds(rememberSharedContentState("color:trayShadowColor"), visibility,
+                    boundsTransform = heroBounds, clipInOverlayDuringTransition = OverlayClip(shape))
+                Surface(modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("color:trayShadow"), visibility,
+                    boundsTransform = heroBounds, clipInOverlayDuringTransition = OverlayClip(shape)),
+                    shape = shape, color = MaterialTheme.colorScheme.surfaceBright) {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.icon_designer_tray_shadow), Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium)
+                            IconButton(onCloseColor) {
+                                Icon(painterResource(R.drawable.ms_close), stringResource(R.string.icon_designer_color_done))
+                            }
+                        }
+                        LazyColumn(Modifier.fillMaxSize().testTag("icon_designer_tray_shadow_controls"), state = shadowList,
+                            contentPadding = PaddingValues(bottom = 16.dp + LocalSettingsBottomInset.current),
+                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                            shadowControls(design.trayShadow, enabled && color == activeColor, "icon_designer_shadow",
+                                onChange = { onChange(design.copy(trayShadow = it)) },
+                                colorModifier = colorModifier, onColor = { onColor("trayShadowColor") })
+                        }
+                    }
+                }
+            } else if (activeColor == "trayShadowColor") {
+                IconDesignerColorPicker(stringResource(R.string.icon_designer_color), design.trayShadow.color,
+                    MaterialTheme.colorScheme.primary.toArgb(), defaults.trayShadow.color,
+                    onChange = { value -> if (enabled && color == activeColor) onChange(design.copy(trayShadow =
+                        design.trayShadow.copy(color = value ?: defaults.trayShadow.color, preset = FontShadowPreset.Custom))) },
+                    onClose = { onColor("trayShadow") }, fontColors = LocalFontColors.current,
+                    modifier = Modifier.sharedBounds(rememberSharedContentState("color:trayShadowColor"), visibility,
+                        boundsTransform = heroBounds, clipInOverlayDuringTransition = OverlayClip(shape)))
             } else if (activeColor == "dot") {
                 val display = choice.display ?: inheritedDisplay
                 IconDesignerColorPicker(stringResource(R.string.icon_dot_color), display.color,

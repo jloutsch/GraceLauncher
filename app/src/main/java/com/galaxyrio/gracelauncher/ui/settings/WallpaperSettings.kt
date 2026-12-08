@@ -76,18 +76,18 @@ internal fun WallpaperSettings(
                     contentPadding = PaddingValues(bottom = 24.dp + LocalSettingsBottomInset.current),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     item("designer") {
-                        SettingsActionItem(stringResource(R.string.settings_wallpaper_designer), null, 0, 4,
+                        SettingsActionItem(stringResource(R.string.settings_wallpaper_designer), null, 0, 5,
                             "settings_wallpaper_designer", onClick = onDesigner)
                     }
                     item("choose") {
-                        SettingsActionItem(stringResource(R.string.settings_choose_wallpaper), null, 1, 4,
+                        SettingsActionItem(stringResource(R.string.settings_choose_wallpaper), null, 1, 5,
                             "settings_choose_wallpaper", onClick = onChooseWallpaper)
                     }
                     item("dim") {
                         WallpaperEffectItem(stringResource(R.string.settings_dim_wallpaper), stringResource(R.string.settings_dim_wallpaper_summary),
                             settings.dimWallpaper, settings.wallpaperDimAmount, 0..100,
                             stringResource(R.string.settings_wallpaper_opacity), 2, "settings_dim_wallpaper",
-                            defaultAmount = defaults.wallpaperDimAmount, count = 4,
+                            defaultAmount = defaults.wallpaperDimAmount, count = 5,
                             onToggle = { value -> actions.updateSettings { it.copy(dimWallpaper = value) } },
                             onAmount = { value -> actions.updateSettings { it.copy(wallpaperDimAmount = value) } }) {
                             SettingsActionItem(stringResource(R.string.settings_wallpaper_dim_color),
@@ -104,9 +104,17 @@ internal fun WallpaperSettings(
                             stringResource(if (blurAvailable) R.string.settings_blur_wallpaper_summary else R.string.settings_blur_unavailable),
                             settings.blurWallpaper, settings.wallpaperBlurRadius, 0..48,
                             stringResource(R.string.settings_wallpaper_blur_amount), 3, "settings_blur_wallpaper", amountEnabled = blurAvailable,
-                            defaultAmount = defaults.wallpaperBlurRadius, count = 4, suffix = "dp",
+                            defaultAmount = defaults.wallpaperBlurRadius, count = 5, suffix = "dp",
                             onToggle = { value -> actions.updateSettings { it.copy(blurWallpaper = value) } },
                             onAmount = { value -> actions.updateSettings { it.copy(wallpaperBlurRadius = value) } })
+                    }
+                    item("home") {
+                        SettingsToggleItem(stringResource(R.string.settings_wallpaper_effects_home),
+                            stringResource(R.string.settings_wallpaper_effects_home_summary),
+                            settings.listAppearance.wallpaperEffectsOnHome, 4, 5, "settings_wallpaper_effects_home",
+                            enabled = settings.dimWallpaper || settings.blurWallpaper) { value ->
+                            actions.updateSettings { it.copy(listAppearance = it.listAppearance.copy(wallpaperEffectsOnHome = value)) }
+                        }
                     }
                 }
             }

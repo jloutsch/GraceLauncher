@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -80,9 +81,14 @@ class ShortcutsFoldersTest {
             popups = mapOf(owner.key to apps, folder.key to apps))
         val multiple = state.copy(settings = state.settings.copy(shortcutsFolders =
             state.settings.shortcutsFolders.copy(multipleAppNotificationPreviews = true)))
+        // Folder rows also name the app each preview came from; plain app rows do not.
+        fun shown(row: LauncherApp, vararg notes: AppNotification) = notes.map { note ->
+            if (row.folderId == null) note
+            else note.copy(sourceLabel = state.apps.first { it.packageName == note.packageName }.label.ifBlank { note.packageName })
+        }
         listOf(owner, folder.asApp()).forEach { row ->
-            assertEquals(listOf(child), state.notificationPreviewsFor(row))
-            assertEquals(listOf(child, own), multiple.notificationPreviewsFor(row))
+            assertEquals(shown(row, child), state.notificationPreviewsFor(row))
+            assertEquals(shown(row, child, own), multiple.notificationPreviewsFor(row))
             assertEquals(listOf(child, own, olderChild), multiple.notificationsFor(row, expanded = true))
             assertTrue(multiple.copy(settings = multiple.settings.copy(shortcutsFolders =
                 multiple.settings.shortcutsFolders.copy(enabled = false))).notificationPreviewsFor(row).isEmpty())
@@ -106,7 +112,7 @@ class ShortcutsFoldersTest {
         assertTrue(nonAppEntries.notificationsFor(owner, true).isEmpty())
     }
 
-    @Test fun popupModesStaySingleChoiceAndPreviewOptionsMoveToListAppearance() {
+    @Test fun popupModesStaySingleChoiceAndNotificationAppearanceHasItsOwnPage() {
         var state by mutableStateOf(LauncherUiState(settings = LauncherSettings(
             shortcutsFolders = ShortcutsFoldersSettings(singleLineNotificationPreviews = true))))
         compose.setContent {
@@ -137,8 +143,16 @@ class ShortcutsFoldersTest {
         compose.onNodeWithTag("settings_category_themes").performClick()
         compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_list_appearance"))
         compose.onNodeWithTag("settings_list_appearance").performClick()
-        compose.onNodeWithTag("list_appearance_tab:List").assertIsSelected()
-        compose.onNodeWithTag("list_appearance_tab:Notification").performClick()
+        compose.onNodeWithTag("list_appearance_controls").assertIsDisplayed()
+        compose.onNodeWithTag("notification_preview:list-preview:notification-first:body", true).assertDoesNotExist()
+        compose.onNodeWithTag("list_preview_folder").performScrollTo().performClick()
+        compose.onNodeWithTag("folder_popup").assertIsDisplayed()
+        compose.onNodeWithTag("notification_preview:list-preview:messages:body", true).assertDoesNotExist()
+        compose.onNodeWithTag("folder_popup").performSemanticsAction(SemanticsActions.Dismiss)
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_notification_appearance"))
+        compose.onNodeWithTag("settings_notification_appearance").performClick()
+        compose.onNodeWithTag("notification_preview:list-preview:notification-first:body", true).assertExists()
         compose.onNodeWithTag("list_notification_controls").performScrollToNode(hasTestTag("popup_single_line_previews"))
         compose.onNodeWithTag("popup_single_line_previews").assertIsOn().performClick().assertIsOff()
         compose.onNodeWithTag("list_notification_controls").performScrollToNode(hasTestTag("popup_multiple_app_previews"))
@@ -149,12 +163,201 @@ class ShortcutsFoldersTest {
             assertEquals(NotificationDisplay.ExpandedOnly, state.settings.shortcutsFolders.silentNotifications)
         }
         compose.onNodeWithTag("settings_back").performClick()
-        compose.onNodeWithTag("settings_list_appearance").performClick()
-        compose.onNodeWithTag("list_appearance_tab:Notification").performClick()
+        compose.onNodeWithTag("settings_notification_appearance").performClick()
         compose.onNodeWithTag("list_notification_controls").performScrollToNode(hasTestTag("popup_single_line_previews"))
         compose.onNodeWithTag("popup_single_line_previews").assertIsOff()
         compose.onNodeWithTag("list_notification_controls").performScrollToNode(hasTestTag("popup_multiple_app_previews"))
         compose.onNodeWithTag("popup_multiple_app_previews").assertIsOn()
+    }
+
+    @Test fun desktopAppearanceTogglesUpdateThePreviewAndPreserveCompactArrowPreference() {
+        var state by mutableStateOf(LauncherUiState())
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherSettingsScreen(state, LauncherActions(updateSettings = { change -> state = state.copy(settings = change(state.settings)) }),
+                    onBack = {}, initialPage = "NotificationAppearance")
+            }
+        }
+        fun toggle(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("list_notification_controls").performScrollToKey(tag)
+            return compose.onNodeWithTag(tag)
+        }
+        val arrow = compose.onNodeWithTag("notification_arrow:app:list.preview.notifications/Sample", true)
+        arrow.assertExists()
+        toggle("notification_center_icons").assertIsOn().performClick()
+        toggle("notification_absolute_time").assertIsOff().performClick()
+        toggle("notification_compact_arrow").assertIsOff().performClick()
+        toggle("notification_show_popup_button").assertIsOn().performClick()
+        arrow.assertDoesNotExist()
+        toggle("notification_compact_arrow").assertIsNotEnabled()
+        toggle("notification_show_popup_button").performClick()
+        toggle("notification_compact_arrow").assertIsOn().assertIsEnabled()
+        arrow.assertExists()
+        compose.runOnIdle {
+            assertFalse(state.settings.shortcutsFolders.centerNotificationIcons)
+            assertTrue(state.settings.shortcutsFolders.showAbsoluteNotificationTime)
+        }
+    }
+
+    @Test fun notificationIndicatorsCanBeCombinedOrClearedInThePreview() {
+        var state by mutableStateOf(LauncherUiState(settings = LauncherSettings(
+            shortcutsFolders = ShortcutsFoldersSettings.decode("""{"enabled":true}"""))))
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherSettingsScreen(state, LauncherActions(updateSettings = { change -> state = state.copy(settings = change(state.settings)) }),
+                    onBack = {}, initialPage = "NotificationAppearance")
+            }
+        }
+        fun button(mode: NotificationIndicator) = compose.onNodeWithTag("notification_indicator:${mode.id}")
+        val sample = "list.preview.notifications/Sample"
+        val arrow = compose.onNodeWithTag("notification_arrow:app:$sample", true)
+        val dot = compose.onNodeWithTag("notification_dot:$sample", true)
+        val frame = compose.onNodeWithTag("notification_frame:$sample", true)
+        val body = compose.onNodeWithTag("notification_preview:list-preview:notification-first:body", true)
+        button(NotificationIndicator.Text).assertIsOn()
+        arrow.assertExists()
+        body.assertExists()
+        for (mode in listOf(NotificationIndicator.Dot, NotificationIndicator.Outline, NotificationIndicator.Shade)) {
+            button(mode).assertIsOff().performClick().assertIsOn()
+        }
+        dot.assertExists()
+        frame.assertExists()
+        compose.onNodeWithTag("notification_dot:list.preview.app0/Sample", true).assertDoesNotExist()
+        compose.runOnIdle {
+            val saved = ShortcutsFoldersSettings.decode(state.settings.shortcutsFolders.encode())
+            assertEquals(NotificationIndicator.entries.toSet(), saved.notificationIndicators)
+        }
+        button(NotificationIndicator.Text).performClick()
+        dot.assertExists()
+        frame.assertExists()
+        arrow.assertDoesNotExist()
+        body.assertDoesNotExist()
+        compose.onNodeWithTag("notification_arrow:folder:list-preview", true).assertExists()
+        for (mode in listOf(NotificationIndicator.Dot, NotificationIndicator.Outline, NotificationIndicator.Shade)) {
+            button(mode).performClick().assertIsOff()
+        }
+        dot.assertDoesNotExist()
+        frame.assertDoesNotExist()
+        compose.runOnIdle { assertTrue(ShortcutsFoldersSettings.decode(state.settings.shortcutsFolders.encode()).notificationIndicators.isEmpty()) }
+        button(NotificationIndicator.Text).performClick()
+        arrow.assertExists()
+        body.assertExists()
+    }
+
+    @Test fun indicatorOptionsFollowTheirModesAndResetIndependently() {
+        var state by mutableStateOf(LauncherUiState())
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherSettingsScreen(state, LauncherActions(updateSettings = { change -> state = state.copy(settings = change(state.settings)) }),
+                    onBack = {}, initialPage = "NotificationAppearance")
+            }
+        }
+        val controls = compose.onNodeWithTag("list_notification_controls")
+        fun option(key: String, tag: String = key): SemanticsNodeInteraction {
+            controls.performScrollToKey(key)
+            return compose.onNodeWithTag(tag, useUnmergedTree = true)
+        }
+        fun toggleMode(id: String) = option("notification_indicators", "notification_indicator:$id").performClick()
+        val colors = "notification_indicator_app_color"
+        val numbers = "notification_dot_show_count"
+        val radius = "notification_outline_radius"
+        val opacity = "notification_shade_opacity"
+        val blur = "notification_shade_blur"
+        val strength = "notification_shade_blur_radius"
+        compose.onNodeWithTag(colors).assertDoesNotExist()
+        toggleMode("dot")
+        option(colors).assertIsOff().performClick()
+        option(numbers).assertIsOff().performClick()
+        compose.onNodeWithTag(radius).assertDoesNotExist()
+        toggleMode("outline")
+        option(radius, "${radius}_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        toggleMode("shade")
+        option(opacity, "${opacity}_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(70f) }
+        compose.onNodeWithTag(strength).assertDoesNotExist()
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            val blurSwitch = option(blur).assertIsOff()
+            val following = compose.onNodeWithTag("popup_single_line_previews", useUnmergedTree = true)
+            val before = following.fetchSemanticsNode().positionInRoot.y
+            val positions = mutableListOf<Float>()
+            compose.mainClock.autoAdvance = false
+            try {
+                blurSwitch.performClick()
+                repeat(8) {
+                    compose.mainClock.advanceTimeByFrame()
+                    positions += following.fetchSemanticsNode().positionInRoot.y
+                }
+            } finally { compose.mainClock.autoAdvance = true }
+            val after = following.fetchSemanticsNode().positionInRoot.y
+            assertTrue("The following row should move through intermediate positions", positions.any { it > before && it < after })
+            val slider = option(strength, "${strength}_slider")
+            if (androidx.compose.ui.semantics.SemanticsProperties.Disabled !in slider.fetchSemanticsNode().config) {
+                slider.performSemanticsAction(SemanticsActions.SetProgress) { it(32f) }
+                compose.runOnIdle {
+                    val style = ShortcutsFoldersSettings.decode(state.settings.shortcutsFolders.encode()).indicatorStyle
+                    assertTrue(style.blurShadeBackground)
+                    assertEquals(32, style.shadeBlurRadius)
+                }
+                toggleMode("shade")
+                compose.onNodeWithTag(strength).assertDoesNotExist()
+                toggleMode("shade")
+                option(strength, "${strength}_slider_reset").assertIsEnabled().performClick()
+            }
+            option(blur, "${blur}_reset").assertIsEnabled().performClick()
+            compose.onNodeWithTag(strength).assertDoesNotExist()
+        } else {
+            option(blur).assertIsNotEnabled()
+            compose.onNodeWithText(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .targetContext.getString(R.string.notification_shade_blur_requires_android_17), useUnmergedTree = true).assertExists()
+        }
+        compose.runOnIdle {
+            val saved = ShortcutsFoldersSettings.decode(state.settings.shortcutsFolders.encode()).indicatorStyle
+            assertEquals(NotificationIndicatorStyle(useAppColor = true, outlineRadiusDp = 5, showCount = true, shadeOpacity = 70), saved)
+        }
+        toggleMode("outline")
+        compose.onNodeWithTag(radius).assertDoesNotExist()
+        toggleMode("outline")
+        option(radius, "${radius}_slider_reset").assertIsEnabled().performClick()
+        option(opacity, "${opacity}_slider_reset").assertIsEnabled().performClick()
+        option(colors, "${colors}_reset").assertIsEnabled().performClick()
+        option(numbers, "${numbers}_reset").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(NotificationIndicatorStyle(), state.settings.shortcutsFolders.indicatorStyle) }
+    }
+
+    @Test fun fontTabKeepsThePreviewAndMarkReadOnlyDismissesItsFirstSample() {
+        var settings by mutableStateOf(ShortcutsFoldersSettings())
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherSettingsScreen(LauncherUiState(settings = LauncherSettings(shortcutsFolders = settings)),
+                    LauncherActions(performNotificationAction = { _, _, _, _, _ -> error("Preview called a live action") }),
+                    onBack = {}, initialPage = "NotificationAppearance")
+            }
+        }
+        val style = compose.onNodeWithTag("notification_tab:Style")
+        val font = compose.onNodeWithTag("notification_tab:Font")
+        val controls = compose.onNodeWithTag("list_notification_controls")
+        style.assertIsSelected()
+        controls.performScrollToNode(hasTestTag("notification_wider_details"))
+        font.performClick().assertIsSelected()
+        controls.assertDoesNotExist()
+        compose.onNodeWithTag("list_appearance_preview").assertIsDisplayed()
+
+        val first = "list-preview:notification-first"
+        val second = "list-preview:notification-second"
+        compose.onNodeWithTag("notification_arrow:app:list.preview.notifications/Sample", true).performClick()
+        val action = compose.onNodeWithTag("notification_action:$first:mark-read")
+        action.assertIsDisplayed()
+        compose.onNodeWithTag("notification_action:$second:mark-read").assertDoesNotExist()
+        compose.runOnIdle { settings = settings.copy(notificationActions = false) }
+        action.assertDoesNotExist()
+        compose.runOnIdle { settings = settings.copy(notificationActions = true) }
+        action.performClick()
+        compose.onNodeWithTag("notification:$first").assertDoesNotExist()
+        compose.onNodeWithTag("notification:$second").assertIsDisplayed()
+        compose.onNodeWithTag("shortcut_popup").performSemanticsAction(SemanticsActions.Dismiss)
+        font.assertIsSelected()
+        style.performClick().assertIsSelected()
+        compose.onNodeWithTag("notification_wider_details").assertIsDisplayed()
+        compose.onNodeWithTag("notification_preview:$second:body", true).assertIsDisplayed()
     }
 
     @Test fun masterSwitchDisablesAppPopupButDoesNotHideOrDisableFolders() {

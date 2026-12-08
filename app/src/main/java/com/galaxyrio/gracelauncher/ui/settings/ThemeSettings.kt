@@ -54,7 +54,7 @@ import com.materialkolor.ktx.toneColor
 internal fun ThemeSettings(
     uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
     onClockStyle: () -> Unit, onIconPacks: () -> Unit, onFonts: () -> Unit, onWallpaper: () -> Unit,
-    onListAppearance: () -> Unit, onAlphabet: () -> Unit,
+    onListAppearance: () -> Unit, onNotificationAppearance: () -> Unit, onAlphabet: () -> Unit,
     onGraceButton: () -> Unit = {}, onAgenda: () -> Unit = {}, onSearch: () -> Unit = {}, onMediaPlayer: () -> Unit = {},
 ) {
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
@@ -129,29 +129,33 @@ internal fun ThemeSettings(
             item { SettingsHeading(stringResource(R.string.settings_components)) }
             item {
                 SettingsActionItem(stringResource(R.string.settings_clock_style), null,
-                    0, 7, "settings_clock_style", onClick = onClockStyle)
+                    0, 8, "settings_clock_style", onClick = onClockStyle)
             }
             item {
-                SettingsActionItem(stringResource(R.string.settings_agenda), null, 1, 7,
+                SettingsActionItem(stringResource(R.string.settings_agenda), null, 1, 8,
                     "settings_agenda_appearance", onClick = onAgenda)
             }
             item {
-                SettingsActionItem(stringResource(R.string.settings_media_player), null, 2, 7,
+                SettingsActionItem(stringResource(R.string.settings_media_player), null, 2, 8,
                     "settings_media_appearance", onClick = onMediaPlayer)
             }
             item {
-                SettingsActionItem(stringResource(R.string.settings_search), null, 3, 7,
+                SettingsActionItem(stringResource(R.string.settings_search), null, 3, 8,
                     "settings_search_appearance", onClick = onSearch)
             }
             item {
-                SettingsActionItem(stringResource(R.string.settings_grace_button), null, 4, 7,
+                SettingsActionItem(stringResource(R.string.settings_grace_button), null, 4, 8,
                     "settings_grace_button_appearance", onClick = onGraceButton)
             }
             item {
-                SettingsActionItem(stringResource(R.string.settings_alphabet), null, 5, 7, "settings_alphabet", onClick = onAlphabet)
+                SettingsActionItem(stringResource(R.string.settings_alphabet), null, 5, 8, "settings_alphabet", onClick = onAlphabet)
             }
             item {
-                SettingsActionItem(stringResource(R.string.settings_favorites_app_list), null, 6, 7, "settings_list_appearance", onClick = onListAppearance)
+                SettingsActionItem(stringResource(R.string.settings_favorites_app_list), null, 6, 8, "settings_list_appearance", onClick = onListAppearance)
+            }
+            item {
+                SettingsActionItem(stringResource(R.string.settings_notification_appearance), null, 7, 8,
+                    "settings_notification_appearance", onClick = onNotificationAppearance)
             }
             item { SettingsHeading(stringResource(R.string.settings_misc)) }
             item {

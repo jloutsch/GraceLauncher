@@ -3,8 +3,11 @@ package com.galaxyrio.gracelauncher.ui.components
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +26,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.galaxyrio.gracelauncher.data.ListAppearance
+import com.galaxyrio.gracelauncher.data.ListTextAppearance
+import com.galaxyrio.gracelauncher.data.NotificationTextAppearance
+import com.galaxyrio.gracelauncher.data.NotificationTextLocation
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
 import com.galaxyrio.gracelauncher.ui.theme.rememberAppFontFamily
 import com.galaxyrio.gracelauncher.ui.theme.resolvedFontColor
@@ -36,15 +42,30 @@ internal val ListAppearance.horizontalPadding: Dp
 internal val ListAppearance.appListEndPadding: Dp get() = horizontalPadding + 20.dp
 
 @Composable
-internal fun listLabelStyle(onWallpaper: Boolean = true): TextStyle {
-    val list = LocalListAppearance.current
+internal fun listLabelStyle(
+    onWallpaper: Boolean = true,
+    text: ListTextAppearance = LocalListAppearance.current.appNameText,
+): TextStyle {
     val wallpaper = LocalLauncherAppearance.current
-    // The list color overrides wallpaper rows; pop-up content follows its Surface theme.
-    val color = if (onWallpaper) resolvedFontColor(list.fontColor, onWallpaper = true)
+    val color = if (onWallpaper || text.color != null) resolvedFontColor(text.color, onWallpaper = onWallpaper)
         else MaterialTheme.colorScheme.onSurface
-    return MaterialTheme.typography.bodyLarge.copy(fontFamily = rememberAppFontFamily(list.fontId),
-        fontSize = list.fontSize.sp, lineHeight = (list.fontSize * 1.5f).sp, fontWeight = FontWeight.Normal,
+    return MaterialTheme.typography.bodyLarge.copy(fontFamily = rememberAppFontFamily(text.fontId),
+        fontSize = text.size.sp, lineHeight = (text.size * 1.5f).sp, fontWeight = FontWeight.Normal,
         color = color, letterSpacing = 0.2.sp, shadow = if (onWallpaper) wallpaper.textShadow else null)
+}
+
+@Composable
+internal fun NotificationTextAppearance.displayColor(location: NotificationTextLocation, body: Boolean): Color =
+    resolvedFontColor(colorAt(location), fallback = location.defaultColor(body))
+        .copy(alpha = opacityAt(location) / 100f)
+
+@Composable
+internal fun NotificationTextAppearance.displayStyle(location: NotificationTextLocation, body: Boolean, base: TextStyle): TextStyle {
+    val text = typographyAt(location)
+    val lineHeight = if (location == NotificationTextLocation.Popup) base.lineHeight * (text.size / base.fontSize.value)
+        else ((text.size + 2) * 1.5f).sp
+    return base.copy(fontFamily = rememberAppFontFamily(text.fontId), fontSize = text.size.sp,
+        lineHeight = lineHeight, color = displayColor(location, body))
 }
 
 /** Shared desktop columns, including the otherwise invisible touch surfaces. */
@@ -71,6 +92,11 @@ internal fun stableStatusBarInset(): Dp {
         maxOf(WindowInsets.statusBarsIgnoringVisibility.getTop(density), WindowInsets.displayCutout.getTop(density)).toDp()
     }
 }
+
+/** The retained desktop keeps its scroll geometry while an overlay owns the keyboard. */
+@Composable
+internal fun desktopBottomInset(): Dp =
+    WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues().calculateBottomPadding()
 
 /** Fade only foreground content, never paint a status-bar-colored strip over the wallpaper. */
 internal fun Modifier.statusBarContentFade(height: Dp = LauncherLayout.TopFadeHeight): Modifier =

@@ -1,15 +1,22 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.galaxyrio.gracelauncher.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.galaxyrio.gracelauncher.R
@@ -49,6 +56,12 @@ internal fun FontColorSettings(uiState: LauncherUiState, actions: LauncherAction
     var creating by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<IconColor?>(null) }
+    val listState = rememberLazyListState()
+    // Fork: settings search scrolls this to the row it opened (#36).
+    SettingsSearchScroll(listState)
+    val heroSpec = MaterialTheme.motionScheme.slowSpatialSpec<Rect>()
+    val heroBounds = remember(heroSpec) { BoundsTransform { _, _ -> heroSpec } }
+    val heroShape = ListItemDefaults.segmentedShapes(0, 1).shape
     val entry = palette.entries.firstOrNull { it.id == editingId }
     // Restore the saved color after process recreation; live slider edits remain local.
     LaunchedEffect(editingId, entry?.id) { if (draft == null) draft = entry?.color }
@@ -61,7 +74,16 @@ internal fun FontColorSettings(uiState: LauncherUiState, actions: LauncherAction
             }).normalized())
         }
         editingId = null
-        draft = null
+        // Keep the final color visible while the picker animates back to its row.
+    }
+    fun deleteColor(id: String) {
+        if (!enabled || editingId != id || !isRemovableFontColor(id)) return
+        actions.updateSettings { settings ->
+            settings.copy(fontColors = settings.fontColors.copy(
+                entries = settings.fontColors.entries.filterNot { it.id == id },
+            ).normalized())
+        }
+        editingId = null
     }
     BackHandler(editingId != null) { closeColor() }
     if (editingId == FontColors.WallpaperId) {
@@ -70,27 +92,45 @@ internal fun FontColorSettings(uiState: LauncherUiState, actions: LauncherAction
     }
     SettingsScaffold(stringResource(R.string.list_font_color), "font_colors",
         { if (editingId != null) closeColor() else onBack() }) { padding ->
-        if (entry != null) {
-            val default = FontColors.defaults().firstOrNull { it.id == entry.id }?.color
-                ?: IconColor(0, materialRole = MaterialColorRole.OnSurface)
-            IconDesignerColorPicker(fontColorLabel(entry), draft ?: entry.color, scheme.primary.toArgb(), default,
-                onChange = { if (enabled) draft = it ?: default }, onClose = ::closeColor,
-                modifier = Modifier.padding(padding).consumeWindowInsets(padding).padding(16.dp))
-        } else SettingsList(padding) {
-            item { Spacer(Modifier.height(24.dp)) }
-            itemsIndexed(palette.entries, key = { _, color -> color.id }) { index, color ->
-                SettingsActionItem(fontColorLabel(color),
-                    if (color.id == FontColors.WallpaperId) palette.wallpaperBrightness.label() else color.color.materialRole?.localizedLabel(),
-                    index, palette.entries.size, "font_color:${color.id}", enabled = enabled,
-                    trailing = {
-                        Surface(Modifier.size(28.dp), shape = CircleShape,
-                            color = resolvedFontColor(IconColor(0, fontColorId = color.id))) {}
-                    }) { draft = color.color; editingId = color.id }
-            }
-            item { Spacer(Modifier.height(16.dp)) }
-            item {
-                SettingsActionItem(stringResource(R.string.font_color_add), null, 0, 1, "font_color_add",
-                    enabled = enabled, leading = { LauncherIcon(LauncherSymbol.Plus) }) { creating = true }
+        SharedTransitionLayout(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+            .imePadding().padding(horizontal = 16.dp)) {
+            AnimatedContent(entry, modifier = Modifier.fillMaxSize(), contentKey = { it?.id },
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "fontColorHero") { activeEntry ->
+                val visibility = this
+                val colorModifier: @Composable (String) -> Modifier = { id ->
+                    Modifier.sharedBounds(rememberSharedContentState("font_color:$id"), visibility,
+                        boundsTransform = heroBounds, clipInOverlayDuringTransition = OverlayClip(heroShape))
+                }
+                val contentEnabled = enabled && activeEntry?.id == editingId
+                if (activeEntry != null) {
+                    val default = FontColors.defaults().firstOrNull { it.id == activeEntry.id }?.color
+                        ?: IconColor(0, materialRole = MaterialColorRole.OnSurface)
+                    IconDesignerColorPicker(fontColorLabel(activeEntry), draft ?: activeEntry.color, scheme.primary.toArgb(), default,
+                        onChange = { if (contentEnabled) draft = it ?: default },
+                        onClose = { if (activeEntry.id == editingId) closeColor() },
+                        modifier = Modifier.padding(vertical = 16.dp).then(colorModifier(activeEntry.id)),
+                        onDelete = if (isRemovableFontColor(activeEntry.id)) ({ deleteColor(activeEntry.id) }) else null)
+                } else LazyColumn(Modifier.fillMaxSize().testTag("settings_list"), state = listState,
+                    contentPadding = PaddingValues(bottom = 24.dp + LocalSettingsBottomInset.current),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    userScrollEnabled = contentEnabled) {
+                    item { Spacer(Modifier.height(24.dp)) }
+                    itemsIndexed(palette.entries, key = { _, color -> color.id }) { index, color ->
+                        SettingsActionItem(fontColorLabel(color),
+                            if (color.id == FontColors.WallpaperId) palette.wallpaperBrightness.label() else color.color.materialRole?.localizedLabel(),
+                            index, palette.entries.size, "font_color:${color.id}", enabled = contentEnabled,
+                            modifier = colorModifier(color.id), trailing = {
+                                Surface(Modifier.size(28.dp), shape = CircleShape,
+                                    color = resolvedFontColor(IconColor(0, fontColorId = color.id))) {}
+                            }) { draft = color.color; editingId = color.id }
+                    }
+                    item { Spacer(Modifier.height(16.dp)) }
+                    item {
+                        SettingsActionItem(stringResource(R.string.font_color_add), null, 0, 1, "font_color_add",
+                            enabled = contentEnabled, leading = { LauncherIcon(LauncherSymbol.Plus) }) { creating = true }
+                    }
+                }
             }
         }
     }
@@ -103,4 +143,9 @@ internal fun FontColorSettings(uiState: LauncherUiState, actions: LauncherAction
         }
         creating = false
     })
+}
+
+private fun isRemovableFontColor(id: String): Boolean = when (id) {
+    FontColors.DefaultId, FontColors.ThemeId, FontColors.WallpaperId -> false
+    else -> true
 }

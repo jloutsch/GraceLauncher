@@ -71,7 +71,7 @@ internal fun HomeMediaPlayer(
     media: NowPlaying,
     onCommand: (String, MediaCommand) -> Unit,
     modifier: Modifier = Modifier,
-    onDismiss: (String, Long) -> Boolean = { _, _ -> false },
+    onDismiss: ((String, Long) -> Boolean)? = null,
     keepWhilePlaying: Boolean = true,
     dismissResistance: Int = 75,
     dismissThresholdDp: Int = 72,
@@ -79,25 +79,31 @@ internal fun HomeMediaPlayer(
     iconDesign: IconDesign = IconDesign(),
     albumContainerColor: Color? = null,
 ) {
-    val appearance = LocalLauncherAppearance.current
     val enabled = LocalLauncherInputEnabled.current
+    val playerModifier = modifier.fillMaxWidth().testTag("home_media_player")
+    val content: @Composable () -> Unit = {
+        MediaPlayerContent(media, onCommand, enabled = enabled, interactive = true, style = style, iconDesign = iconDesign,
+            albumContainerColor = albumContainerColor)
+    }
+    if (onDismiss == null) {
+        Box(playerModifier) { content() }
+        return
+    }
 
     SwipeDismissContainer(
         itemKey = media.sessionId to media.revision,
         onDismiss = { onDismiss(media.sessionId, media.revision) },
-        modifier = modifier.fillMaxWidth().testTag("home_media_player"),
+        modifier = playerModifier,
         enabled = enabled,
         canDismiss = !keepWhilePlaying || !media.playing,
         resistance = dismissResistance,
         thresholdDp = dismissThresholdDp,
         backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f),
-        contentColor = appearance.text,
+        contentColor = LocalLauncherAppearance.current.text,
         // Preserve the artwork's faint shadow at rest; swipes use the rounded row clip.
         clipContent = false,
-    ) {
-        MediaPlayerContent(media, onCommand, enabled = enabled, interactive = true, style = style, iconDesign = iconDesign,
-            albumContainerColor = albumContainerColor)
-    }
+        content = content,
+    )
 }
 
 /** Render the same artwork, metadata and controls without a media-session or gesture target. */

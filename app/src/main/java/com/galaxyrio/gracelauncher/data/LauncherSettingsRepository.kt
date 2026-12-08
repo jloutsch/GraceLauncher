@@ -268,15 +268,7 @@ class LauncherSettingsRepository(private val database: LauncherDatabase) {
 
     suspend fun deleteFolder(id: String): List<Int> = database.withTransaction {
         val key = "folder:$id"
-        val itemsDao = database.itemsDao()
-        val widgets = itemsDao.popup(key)?.let { PopupItem.decode(it.itemsJson) }.orEmpty().mapNotNull { it.widget?.widgetId }
-        itemsDao.deletePopup(key)
-        // Stacks can be referenced by several surfaces. Remove references, not their apps.
-        itemsDao.readPopups().forEach { popup ->
-            val items = PopupItem.decode(popup.itemsJson)
-            if (items.any { it.key == key }) itemsDao.savePopup(popup.copy(itemsJson = PopupItem.encode(items.filterNot { it.key == key })))
-        }
-        itemsDao.resetIcon(key)
+        database.itemsDao().resetIcon(key)
         dao.deleteFolder(id)
         val settings = dao.readSettings()?.toSettings()
         if (settings != null) updateSettings(settings.copy(
@@ -284,9 +276,56 @@ class LauncherSettingsRepository(private val database: LauncherDatabase) {
             agendaAppearance = if (settings.agendaAppearance.widgetStackKey == key)
                 settings.agendaAppearance.copy(widgetStackKey = null) else settings.agendaAppearance,
         ))
-        val retained = itemsDao.readPopups().flatMap { PopupItem.decode(it.itemsJson) }
-            .mapNotNull { it.widget?.widgetId }.toSet() + (settings?.homeLayout?.widgetId ?: -1)
-        widgets.filterNot { it in retained }
+        removePopupReferences(key, settings?.homeLayout?.widgetId)
+    }
+
+    suspend fun removeShortcut(shortcut: LauncherShortcut, legacyFavorites: List<String>,
+        unpin: suspend (LauncherShortcut) -> Unit): List<Int> = database.withTransaction {
+        val key = shortcut.key
+        val items = database.itemsDao()
+        val settings = migrateHomeCategories(dao.readSettings()?.toSettings() ?: LauncherSettings(), legacyFavorites)
+        val search = settings.search
+        updateSettings(settings.copy(
+            appCategories = settings.appCategories?.map { it.copy(itemKeys = it.itemKeys - key) },
+            homeLayout = settings.homeLayout.copy(homeOrder = settings.homeLayout.homeOrder?.minus(key)),
+            graceButton = settings.graceButton.withoutShortcut(key),
+            homeGestures = settings.homeGestures.withoutShortcut(key),
+            search = search.copy(recentAppKeys = search.recentAppKeys - key, appUseCounts = search.appUseCounts - key),
+        ))
+        val widgets = removePopupReferences(key, settings.homeLayout.widgetId)
+        items.deleteShortcut(key)
+        items.resetIcon(key)
+        dao.unhideApp(key)
+        // A rejected system change rolls back every local placement, so removal can be retried.
+        unpin(shortcut)
+        widgets
+    }
+
+    private fun GraceButtonSettings.withoutShortcut(key: String): GraceButtonSettings =
+        GraceButtonGesture.entries.fold(this) { settings, gesture ->
+            val target = settings.target(gesture)
+            if (target.itemKey == key) settings.withTarget(gesture, target.copy(itemKey = null, enabled = false))
+            else settings
+        }
+
+    /** Folders, stacks and widget screens all store their members as pop-up items. */
+    private suspend fun removePopupReferences(key: String, homeWidgetId: Int?): List<Int> {
+        val items = database.itemsDao()
+        val owned = mutableSetOf<Int>()
+        val retained = mutableSetOf<Int>()
+        homeWidgetId?.let(retained::add)
+        for (popup in items.readPopups()) {
+            val members = PopupItem.decode(popup.itemsJson)
+            if (popup.ownerKey == key) {
+                members.mapNotNullTo(owned) { it.widget?.widgetId }
+                items.deletePopup(key)
+            } else {
+                val remaining = members.filterNot { it.key == key }
+                if (remaining.size != members.size) items.savePopup(popup.copy(itemsJson = PopupItem.encode(remaining)))
+                remaining.mapNotNullTo(retained) { it.widget?.widgetId }
+            }
+        }
+        return owned.filterNot { it in retained }
     }
 
     /** Moves saved references to apps whose launcher activity an update renamed ([renamedAppKeys]). */

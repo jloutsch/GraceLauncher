@@ -133,7 +133,7 @@ internal fun WallpaperBlur(radius: Dp) {
     // Background blur is part of DecorView, unlike FLAG_BLUR_BEHIND's separate
     // zero-alpha DimLayer, which can stay invisible after returning via HOME.
     // Android owns surface attachment and blur availability; the UI owns only
-    // the radius (0 on HOME, animated with the app list's visibility otherwise).
+    // the radius (animated with the app list's visibility unless also enabled on HOME).
     SideEffect { window.setBackgroundBlurRadius(radiusPx) }
     DisposableEffect(window) {
         onDispose { window.setBackgroundBlurRadius(0) }

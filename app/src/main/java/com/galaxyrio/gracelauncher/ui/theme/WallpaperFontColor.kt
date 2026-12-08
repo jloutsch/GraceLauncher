@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val LocalWallpaperFontColor = staticCompositionLocalOf { Color(0xFFFAF9FE) }
+internal val LocalWallpaperIsDark = staticCompositionLocalOf { true }
 
 /** Missing metadata favors light text; older Android versions need a clearly light primary color. */
 internal fun wallpaperIsDark(supportsDarkText: Boolean?, primaryLuminance: Float?): Boolean =

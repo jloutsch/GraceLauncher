@@ -9,6 +9,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalResources
@@ -31,6 +32,9 @@ val Paper = Color(0xFFF4FBF8)
 val Forest = Color(0xFF0A6257)
 val PaleMint = Color(0xFFA8F2DE)
 val Rose = Color(0xFF8E4A43)
+
+internal data class LauncherPaletteMode(val dark: Boolean, val dynamic: Boolean, val style: PaletteStyle)
+internal val LocalLauncherPaletteMode = staticCompositionLocalOf { LauncherPaletteMode(false, false, PaletteStyle.TonalSpot) }
 
 private val DarkColorScheme = darkColorScheme(
     primary = Mint,
@@ -99,9 +103,13 @@ fun GraceLauncherTheme(
     val family = rememberAppFontFamily(null, fontLibrary)
     val typography = remember(family) { launcherTypography(family) }
     CompositionLocalProvider(
+        LocalLauncherPaletteMode provides remember(darkTheme, dynamicColor, paletteStyle) {
+            LauncherPaletteMode(darkTheme, dynamicColor, paletteStyle)
+        },
         LocalFontLibrary provides fontLibrary,
         LocalFontColors provides fontColors,
         LocalFontShadow provides fontShadow,
+        LocalWallpaperIsDark provides wallpaperDark,
         LocalWallpaperFontColor provides wallpaperScheme.onSurface,
         LocalLauncherTypography provides typography,
         // Elevation tint must not turn the black sheets back into tinted gray.

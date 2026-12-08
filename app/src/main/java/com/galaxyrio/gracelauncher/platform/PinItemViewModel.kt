@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.AppRepository
 import com.galaxyrio.gracelauncher.data.FavoritesStore
@@ -25,6 +26,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Keeps acceptance and persistence alive across activity recreation. Only saved IDs transfer ownership. */
@@ -148,13 +150,17 @@ class PinItemViewModel(application: Application) : AndroidViewModel(application)
         val apps = AppRepository.get(context).loadApps()
         // Once Android acknowledges the request, finish saving even if the caller opens HOME.
         withContext(NonCancellable) {
-            check(valid(pin) && pin.accept()) { "Request no longer valid" }
-            LauncherItemsRepository(database).rememberShortcut(app, showInAppList = true)
-            val legacyFavorites = FavoritesStore(context).favoritesFor(apps)
-            LauncherSettingsRepository(database).mutateAppCategories(legacyFavorites) { categories ->
-                categories.map { category -> if (category.id != com.galaxyrio.gracelauncher.data.FavoritesCategoryId) category
-                    else category.copy(itemKeys = (category.itemKeys + app.key).distinct(),
-                        placement = com.galaxyrio.gracelauncher.data.CategoryPlacement.Home) }
+            database.settingsWriteMutex.withLock {
+                database.withTransaction {
+                    LauncherItemsRepository(database).rememberShortcut(app, showInAppList = true)
+                    val legacyFavorites = FavoritesStore(context).favoritesFor(apps)
+                    settings.mutateAppCategories(legacyFavorites) { categories ->
+                        categories.map { category -> if (category.id != com.galaxyrio.gracelauncher.data.FavoritesCategoryId) category
+                            else category.copy(itemKeys = (category.itemKeys + app.key).distinct(),
+                                placement = com.galaxyrio.gracelauncher.data.CategoryPlacement.Home) }
+                    }
+                    check(valid(pin) && pin.accept()) { "Request no longer valid" }
+                }
             }
             withContext(Dispatchers.Main) { complete() }
         }

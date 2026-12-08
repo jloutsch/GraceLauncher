@@ -12,10 +12,11 @@ val LocalFontColors = staticCompositionLocalOf { FontColors() }
 
 /** Resolve component overrides at display time so palette edits and theme changes stay live. */
 @Composable
-internal fun resolvedFontColor(choice: IconColor? = null, themed: Boolean = false, onWallpaper: Boolean = false): Color {
+internal fun resolvedFontColor(choice: IconColor? = null, themed: Boolean = false, onWallpaper: Boolean = false,
+    fallback: IconColor? = null): Color {
     val colors = LocalFontColors.current
     val scheme = MaterialTheme.colorScheme
-    val inherited = when {
+    val inherited = fallback ?: when {
         onWallpaper -> IconColor(0, fontColorId = FontColors.WallpaperId)
         themed -> colors.themeColor
         else -> colors.defaultColor

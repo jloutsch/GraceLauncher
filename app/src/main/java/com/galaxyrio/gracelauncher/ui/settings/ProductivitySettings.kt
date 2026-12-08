@@ -322,6 +322,16 @@ internal fun FolderSettings(
                     leading = { LauncherIcon(LauncherSymbol.Plus) },
                 ) { creating = true }
             }
+            // Fork: app stacks page sideways by default; this turns on upstream's expanding stacks.
+            if (appStacks) {
+                item { Spacer(Modifier.height(16.dp)) }
+                item {
+                    SettingsToggleItem(stringResource(R.string.app_stack_expand_setting),
+                        stringResource(R.string.app_stack_expand_setting_summary),
+                        uiState.settings.shortcutsFolders.expandAppStacks, 0, 1, "app_stack_expand", enabled = enabled,
+                    ) { value -> actions.updateSettings { it.copy(shortcutsFolders = it.shortcutsFolders.copy(expandAppStacks = value)) } }
+                }
+            }
             if (folders.isEmpty()) {
                 item { Text(stringResource(if (appStacks) R.string.app_stacks_empty else R.string.settings_folder_empty), Modifier.padding(horizontal = 4.dp, vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {

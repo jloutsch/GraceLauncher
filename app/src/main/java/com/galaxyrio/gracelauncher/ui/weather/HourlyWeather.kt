@@ -44,6 +44,7 @@ import com.galaxyrio.gracelauncher.data.weather.WeatherCondition
 import com.galaxyrio.gracelauncher.data.weather.WeatherHour
 import com.galaxyrio.gracelauncher.data.weather.WeatherMeasure
 import com.galaxyrio.gracelauncher.data.weather.WeatherSnapshot
+import com.galaxyrio.gracelauncher.data.weather.currentWeatherHourAt
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -103,12 +104,8 @@ fun HourlyWeather(snapshot: WeatherSnapshot, now: Instant, modifier: Modifier = 
     }
     val columns = remember(snapshot, now) {
         buildList {
-            // Forecasts never borrow missing values from current observations.
-            snapshot.current?.let {
-                add(HourWeatherColumn(WeatherHour(now, it.temperature, it.condition, it.isDaylight, it.description,
-                    feelsLike = it.feelsLike, humidity = it.humidity, wind = it.wind, airQuality = it.airQuality, uv = it.uv,
-                    precipitationProbability = it.precipitationProbability, dewPoint = it.dewPoint,
-                    pressure = it.pressure, cloudCover = it.cloudCover, visibility = it.visibility), current = true))
+            snapshot.currentWeatherHourAt(now)?.let {
+                add(HourWeatherColumn(it, current = true))
             }
             snapshot.hourly.filter { it.at.isAfter(now) }.take(24).forEach { add(HourWeatherColumn(it)) }
         }

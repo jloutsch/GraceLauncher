@@ -14,7 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.toArgb
@@ -82,6 +88,22 @@ internal fun ProvideFontShadow(override: FontShadowOverride, content: @Composabl
     CompositionLocalProvider(LocalFontShadow provides if (override.enabled) override.shadow else LocalFontShadow.current,
         content = content)
 }
+
+/** Gives an icon placed inside text the same shadow as that text. Blur needs Android 12+. */
+internal fun Modifier.textShadow(shadow: Shadow?): Modifier =
+    if (shadow == null || shadow == Shadow.None) this else drawWithCache {
+        val layer = obtainGraphicsLayer().apply {
+            colorFilter = ColorFilter.tint(shadow.color)
+            translationX = shadow.offset.x
+            translationY = shadow.offset.y
+            if (shadow.blurRadius > 0f) renderEffect = BlurEffect(shadow.blurRadius, shadow.blurRadius, TileMode.Decal)
+        }
+        onDrawWithContent {
+            layer.record { this@onDrawWithContent.drawContent() }
+            drawLayer(layer)
+            drawContent()
+        }
+    }
 
 /** Filled surfaces and settings stay unshadowed; wallpaper previews can opt in inside this scope. */
 @Composable
