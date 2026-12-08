@@ -17,6 +17,8 @@ import com.galaxyrio.gracelauncher.data.PopupItem
 import com.galaxyrio.gracelauncher.data.FolderPlacement
 import com.galaxyrio.gracelauncher.data.LauncherApp
 import com.galaxyrio.gracelauncher.data.LauncherFolder
+import com.galaxyrio.gracelauncher.data.LauncherSettings
+import com.galaxyrio.gracelauncher.data.ShortcutsFoldersSettings
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.AppStack
 import com.galaxyrio.gracelauncher.ui.theme.GraceLauncherTheme
@@ -31,11 +33,12 @@ class AppStackPagingTest {
     private val stack = LauncherFolder("s", "Stack", emptyList(), FolderPlacement.Favorites, isAppStack = true)
     private fun apps(count: Int) = (1..count).map { LauncherApp(ComponentName("test.app$it", "App$it.Activity"), "App $it", null) }
 
-    private fun show(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit = {}) = compose.setContent {
+    private fun show(apps: List<LauncherApp>, expand: Boolean = false, onLaunch: (LauncherApp) -> Unit = {}) = compose.setContent {
         GraceLauncherTheme(dynamicColor = false) {
             // 280dp fits five 40dp icons per page.
             Surface(Modifier.width(280.dp)) {
-                AppStack(stack, LauncherUiState(apps = apps, folders = listOf(stack), popups = mapOf(stack.key to apps.map { PopupItem(it.key) })),
+                AppStack(stack, LauncherUiState(apps = apps, folders = listOf(stack), popups = mapOf(stack.key to apps.map { PopupItem(it.key) }),
+                    settings = LauncherSettings(shortcutsFolders = ShortcutsFoldersSettings(expandAppStacks = expand))),
                     onLaunch = { app, _ -> onLaunch(app) }, onDetails = {}, onEdit = {})
             }
         }
@@ -59,5 +62,19 @@ class AppStackPagingTest {
         show(apps(3))
         compose.onNodeWithContentDescription("App 3").assertIsDisplayed()
         compose.onNodeWithContentDescription("Page 1 of 1").assertDoesNotExist()
+    }
+
+    @Test fun expandSettingUsesUpstreamsExpandingStack() {
+        val launched = mutableListOf<String>()
+        show(apps(7), expand = true) { launched += it.label }
+        // The last slot of the row holds the chevron, so four apps show and the rest wait for it.
+        compose.onNodeWithContentDescription("App 4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("App 5").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Page 1 of 2").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Expand app stack").performClick()
+        compose.onNodeWithContentDescription("Collapse app stack").assertExists()
+        compose.onNodeWithContentDescription("App 7").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf("App 7"), launched) }
     }
 }
