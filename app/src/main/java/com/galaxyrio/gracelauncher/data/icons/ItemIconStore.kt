@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import com.galaxyrio.gracelauncher.data.ItemIcon
 import com.galaxyrio.gracelauncher.data.IconDesign
+import com.galaxyrio.gracelauncher.data.IconDisplaySettings
 import com.galaxyrio.gracelauncher.data.LauncherApp
 import com.galaxyrio.gracelauncher.data.PrivateSpaceFolderId
 import com.galaxyrio.gracelauncher.data.LauncherSettings
@@ -54,8 +55,9 @@ class ItemIconStore(context: Context, private val packs: IconPackRepository) {
         val packs: List<Any?>, val theme: Pair<Int, Int>, val dynamic: Pair<Int, Int>,
         val fromApp: Pair<Int, Int>?, val materialColors: List<Int>?,
         val configuration: IconResourceConfiguration, val calendarDay: Int?)
-    private val renderedIcons = IconSnapshotCache<RenderSignature, ImageBitmap>(maxBytes = 16 * 1024 * 1024,
-        sizeOf = { iconBitmapBytes(it) })
+    private data class RenderedIcon(val bitmap: ImageBitmap, val trayShadowDesign: IconDesign?)
+    private val renderedIcons = IconSnapshotCache<RenderSignature, RenderedIcon>(maxBytes = 16 * 1024 * 1024,
+        sizeOf = { iconBitmapBytes(it.bitmap) })
     // Activities and live editors share this store. Serialize matching icon work,
     // while unrelated icons can still render concurrently on IO.
     private val renderLocks = Array(16) { Mutex() }
@@ -114,10 +116,13 @@ class ItemIconStore(context: Context, private val packs: IconPackRepository) {
     }
 
     /** Cache base roles only: moving HSB sliders must not regenerate a scheme. */
-    internal fun appColors(seed: Int?, settings: LauncherSettings): Pair<Int, Int>? {
+    internal fun appColors(seed: Int?, settings: LauncherSettings): Pair<Int, Int>? =
+        appColors(seed, isDark(settings), settings.paletteStyle)
+
+    internal fun appColors(seed: Int?, dark: Boolean, style: PaletteStyle): Pair<Int, Int>? {
         if (seed == null) return null
-        val key = Triple(seed, isDark(settings), settings.paletteStyle)
-        return appPalettes[key] ?: launcherIconColors(key.first, key.second, key.third).also { appPalettes.put(key, it) }
+        val key = Triple(seed, dark, style)
+        return appPalettes[key] ?: launcherIconColors(seed, dark, style).also { appPalettes.put(key, it) }
     }
 
     internal fun dynamicColors(settings: LauncherSettings): Pair<Int, Int> {
@@ -187,7 +192,7 @@ class ItemIconStore(context: Context, private val packs: IconPackRepository) {
                     appColors(app.originalIconColor, settings) else null
                 return@safelyRender app.copy(icon = renderDesignedIcon(original, design, colors.first, colors.second,
                     theme.first, theme.second, fromApp, colorScheme(settings)).asImageBitmap(),
-                    monochromeIcon = null, iconPackPackage = when (choice.kind) {
+                    monochromeIcon = null, trayShadowDesign = original.trayShadowDesign(design), iconPackPackage = when (choice.kind) {
                         "theme" -> app.themeIconPackPackage
                         "pack" -> choice.source
                         else -> null
@@ -227,6 +232,11 @@ class ItemIconStore(context: Context, private val packs: IconPackRepository) {
     /** Sources come from the enabled packs; single designs override the shared parameters. */
     suspend fun applyDesign(app: LauncherApp, special: ItemIcon?, bulk: ItemIcon?, settings: LauncherSettings,
         themedIcons: Boolean = false): LauncherApp {
+        if (settings.packPrecedesDesigner(app.themeIconPackPackage)) {
+            // The catalog already resolved the first matching pack. Keep its original colors
+            // and full artwork even if All or Single specifies theming, dots or hidden icons.
+            return app.copy(monochromeIcon = null, iconDisplay = IconDisplaySettings(), trayShadowDesign = null)
+        }
         val defaults = IconDesign.defaults(themedIcons)
         val shared = bulk?.design?.withThemeDefaults(defaults) ?: defaults
         if (app.shortcut != null && !shared.applyToShortcuts && special == null) {
@@ -262,7 +272,8 @@ class ItemIconStore(context: Context, private val packs: IconPackRepository) {
             // current app/choice, so a cache hit cannot restore old labels or badges.
             renderLocks[Math.floorMod(app.key.hashCode(), renderLocks.size)].withLock {
                 renderedIcons.get(app.key, signature).takeUnless { app.isPrivateSpace }?.let { icon ->
-                    return@withLock app.copy(icon = icon, monochromeIcon = null, iconDisplay = choice.display,
+                    return@withLock app.copy(icon = icon.bitmap, monochromeIcon = null, iconDisplay = choice.display,
+                        trayShadowDesign = icon.trayShadowDesign,
                         iconPackPackage = when (choice.kind) {
                             "theme" -> app.themeIconPackPackage
                             "pack" -> choice.source
@@ -272,7 +283,7 @@ class ItemIconStore(context: Context, private val packs: IconPackRepository) {
                 apply(app, choice, settings).also {
                     // Rendering failures fall back to app.icon; don't memoize that failure.
                     if (!app.isPrivateSpace && it.icon != null && it.icon !== app.icon) {
-                        renderedIcons.put(app.key, signature, it.icon)
+                        renderedIcons.put(app.key, signature, RenderedIcon(it.icon, it.trayShadowDesign))
                     }
                 }
             }

@@ -47,10 +47,12 @@ import com.galaxyrio.gracelauncher.data.icons.IconLayers
 import com.galaxyrio.gracelauncher.data.icons.ItemIconStore
 import com.galaxyrio.gracelauncher.data.icons.iconLayers
 import com.galaxyrio.gracelauncher.data.icons.drawDesignedIcon
+import com.galaxyrio.gracelauncher.data.icons.trayShadowDesign
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.AppIcon
 import com.galaxyrio.gracelauncher.ui.components.IconBadge
 import com.galaxyrio.gracelauncher.ui.components.showsProfileBadge
+import com.galaxyrio.gracelauncher.ui.components.iconTrayShadow
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
 import kotlin.math.abs
 import kotlin.math.cos
@@ -60,7 +62,7 @@ import kotlin.math.sin
 @Composable
 internal fun DesignerPreviewIcon(app: LauncherApp, layers: IconLayers?, design: IconDesign, dynamicColors: Pair<Int, Int>,
     size: Dp, modifier: Modifier = Modifier, draggable: Boolean = false, themeColors: Pair<Int, Int> = dynamicColors,
-    appColors: Pair<Int, Int>? = null, onChange: (IconDesign) -> Unit = {}) {
+    appColors: Pair<Int, Int>? = null, previewScale: Float = 1f, onChange: (IconDesign) -> Unit = {}) {
     // Only the drawing reads this draft. Pointer moves no longer rebuild/serialize the editor
     // or queue 768px bitmap renders; sliders and persisted state update once on release.
     var gestureDraft by remember(layers) { mutableStateOf<IconDesign?>(null) }
@@ -127,7 +129,7 @@ internal fun DesignerPreviewIcon(app: LauncherApp, layers: IconLayers?, design: 
                 }
             }
         }), contentAlignment = Alignment.Center) {
-        if (layers != null) ComposeCanvas(Modifier.fillMaxSize()) {
+        if (layers != null) ComposeCanvas(Modifier.fillMaxSize().iconTrayShadow(layers.trayShadowDesign(design), previewScale)) {
             drawIntoCanvas { target ->
                 val canvas = target.nativeCanvas
                 val checkpoint = canvas.save()

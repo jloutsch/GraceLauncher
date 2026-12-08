@@ -230,6 +230,12 @@ internal class MediaSessionRepository(
         return true
     }
 
+    fun restoreDismissedSessions() {
+        if (entries.values.none { it.dismissed }) return
+        entries.values.forEach { it.dismissed = false }
+        refresh()
+    }
+
     /** The rendered session id guards against a stale tap controlling a different player. */
     fun command(sessionId: String, command: MediaCommand): Boolean {
         if (sessionId == IdleMediaSessionId) return command == MediaCommand.TogglePlayback && resumeLastPlayer()

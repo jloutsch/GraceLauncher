@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1
+
+- Added more home screen notification styles and new notification indicators.
+- The search box can now search shortcuts and perform calculations.
+- Added an option to apply Icon Designer only to icons not covered by icon packs.
+- Added adjustable opacity for icon trays.
+- Fixed various minor bugs and UI issues.
+
 ## 1.3.0
 
 ### Appearance

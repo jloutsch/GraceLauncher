@@ -288,4 +288,7 @@ above (optical size 24, weight 400, grade 0, fill 0). Same Apache-2.0 license.
 - `ms_visibility.xml`: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/visibility/materialsymbolsoutlined/visibility_24px.xml
 - `ms_show_chart.xml`: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/show_chart/materialsymbolsoutlined/show_chart_24px.xml
 
+- `ms_app_badging.xml`: https://github.com/google/material-design-icons/blob/master/symbols/android/app_badging/materialsymbolsoutlined/app_badging_24px.xml
+- `ms_edit_attributes.xml`: https://github.com/google/material-design-icons/blob/master/symbols/android/edit_attributes/materialsymbolsoutlined/edit_attributes_24px.xml
+
 Official Android vector geometry and viewports retained. Theme tint is supplied by Compose. Same Apache-2.0 license.

@@ -23,6 +23,7 @@ class LauncherPreferences(context: Context) {
     fun themedIcons(enabled: Boolean) = preferences.edit { putBoolean("themed_icons", enabled) }
 
     fun renames(): Map<String, String> = values("label:")
+    fun customLabel(key: String): String? = preferences.getString("label:$key", null)
     fun categories(): Map<String, String> = values("category:")
 
     fun rename(key: String, label: String) = preferences.edit {

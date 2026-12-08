@@ -51,6 +51,9 @@ import com.galaxyrio.gracelauncher.data.LauncherShortcut
 import com.galaxyrio.gracelauncher.data.ScheduleEvent
 import com.galaxyrio.gracelauncher.data.ShortcutRepository
 import com.galaxyrio.gracelauncher.data.ShortcutResult
+import com.galaxyrio.gracelauncher.data.ShortcutStatus
+import com.galaxyrio.gracelauncher.data.SearchShortcutIndex
+import com.galaxyrio.gracelauncher.data.IndexedSearchShortcut
 import com.galaxyrio.gracelauncher.data.WallpaperTextMode
 import com.galaxyrio.gracelauncher.data.icons.IconPackInfo
 import com.galaxyrio.gracelauncher.data.icons.IconPackRepository
@@ -105,6 +108,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -116,7 +120,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.DayOfWeek
@@ -182,6 +185,7 @@ data class LauncherUiState(
     val workProfiles: List<WorkProfile> = emptyList(),
     val workFolderApp: LauncherApp? = null,
     val shownShortcutKeys: Set<String> = emptySet(),
+    val savedShortcutKeys: Set<String> = emptySet(),
 ) {
     val folderHiddenAppKeys: Set<String> = com.galaxyrio.gracelauncher.data.hiddenAppsFromFolders(folders)
     val effectiveHiddenAppKeys: Set<String> = hiddenAppKeys + folderHiddenAppKeys
@@ -262,8 +266,16 @@ data class LauncherUiState(
         }.distinctBy { it.key }.sortedByDescending { it.postedAt }
     }
 
+    /** A folder row mixes apps, so each preview also names the app it came from. */
     fun notificationPreviewsFor(app: LauncherApp): List<AppNotification> =
-        settings.shortcutsFolders.previewNotifications(notificationsFor(app, expanded = false))
+        settings.shortcutsFolders.previewNotifications(notificationsFor(app, expanded = false)).let { previews ->
+            if (app.folderId == null) previews
+            else previews.map { it.copy(sourceLabel = sourceLabelFor(it.packageName)) }
+        }
+
+    private fun sourceLabelFor(packageName: String): String =
+        apps.firstOrNull { it.packageName == packageName && it.user == null && it.shortcut == null && it.folderId == null }
+            ?.label?.takeIf { it.isNotBlank() } ?: packageName
 
     /** Resolve the exact first configured item, without skipping an unavailable item. */
     fun firstPopupApp(owner: LauncherApp, defaults: List<LauncherApp>): LauncherApp? {
@@ -377,9 +389,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val tasksRepository = TasksRepository(application)
     private val favoritesStore = FavoritesStore(application)
     private val preferences = LauncherPreferences(application)
-    private val shortcutRepository = ShortcutRepository(application)
-    private val settingsRepository = LauncherSettingsRepository(LauncherDatabase.getInstance(application))
-    private val itemsRepository = LauncherItemsRepository(LauncherDatabase.getInstance(application))
+    private val shortcutRepository = ShortcutRepository(application, ::onShortcutsChanged)
+    private val database = LauncherDatabase.getInstance(application)
+    private val settingsRepository = LauncherSettingsRepository(database)
+    private val itemsRepository = LauncherItemsRepository(database)
     private val itemIcons = ItemIconStore.get(application, iconPacks)
     private data class StyledShortcuts(val inputs: List<Any?>, val result: ShortcutResult)
     private val styledShortcuts = android.util.LruCache<String, StyledShortcuts>(24)
@@ -388,7 +401,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val mediaRepository = MediaSessionRepository(application)
     private val weatherRepository = BreezyWeatherRepository(application)
     private val gadgetbridgeWeatherRepository = GadgetbridgeWeatherRepository.get(application)
-    private val settingsWriteMutex = Mutex()
+    private val settingsWriteMutex = database.settingsWriteMutex
 
     private val _uiState = MutableStateFlow(LauncherUiState(
         categories = preferences.categories(),
@@ -398,6 +411,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         isLoadingSettings = true,
     ))
     val uiState = _uiState.asStateFlow()
+
+    private val searchIndex = SearchShortcutIndex(viewModelScope, LauncherApp::key,
+        isOwner = { it.shortcut == null && it.folderId == null && !it.isLauncherSettings },
+        presentationChanged = { old, new ->
+            old.originalIconColor != new.originalIconColor || old.showWorkIndicator != new.showWorkIndicator ||
+                old.showPrivateIndicator != new.showPrivateIndicator || old.isPrivateSpace != new.isPrivateSpace ||
+                old.isWorkProfile != new.isWorkProfile || old.isCloneProfile != new.isCloneProfile ||
+                old.isArchived != new.isArchived || old.user != new.user
+        }, load = ::loadSearchShortcuts)
+    val searchShortcutApps: StateFlow<Map<String, List<IndexedSearchShortcut>>> = searchIndex.items
+    private var searchStyle: List<Any?>? = null
 
     private val _returnHomeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val returnHomeRequests = _returnHomeRequests.asSharedFlow()
@@ -459,6 +483,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(privateSpace = state,
                     privateApps = if (sameProfile) it.privateApps else emptyList(),
                     shortcutApps = if (sameProfile) it.shortcutApps else it.shortcutApps.filterNot(LauncherApp::isPrivateSpace)) }
+                if (!sameProfile || !previous.locked && state.locked) searchIndex.removeIf { it.isPrivateSpace }
                 if (!sameProfile || previous.accessible != state.accessible ||
                     previous.locked != state.locked || previous.revision != state.revision) refreshPrivateApps()
             }
@@ -471,8 +496,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }.collect { snapshot ->
                 val reload = !itemsReady || snapshot.icons != itemsSnapshot.icons || snapshot.shortcuts != itemsSnapshot.shortcuts
                 itemsReady = true
+                val previousIcons = itemsSnapshot.icons
                 itemsSnapshot = snapshot
+                if (searchStyle != null && previousIcons != snapshot.icons) {
+                    val changed = (previousIcons.keys + snapshot.icons.keys).filter { previousIcons[it] != snapshot.icons[it] }
+                    searchIndex.invalidate({ owner ->
+                        val prefix = (owner.userSerial?.let { "profile:$it:" } ?: "") + "shortcut:${owner.packageName}/"
+                        changed.any { it.startsWith(prefix) }
+                    }, presentationOnly = true)
+                }
+                val savedKeys = snapshot.shortcuts.mapTo(hashSetOf()) { it.itemKey }
                 _uiState.update { it.copy(popups = snapshot.popups, itemIcons = snapshot.icons,
+                    savedShortcutKeys = savedKeys,
+                    shortcutApps = if (it.savedShortcutKeys == savedKeys) it.shortcutApps else it.shortcutApps.filter { item -> item.key in savedKeys },
                     shownShortcutKeys = snapshot.shortcuts.filter { saved -> saved.showInAppList }.map { saved -> saved.itemKey }.toSet(),
                     itemRevision = it.itemRevision + 1) }
                 if (reload) refreshApps()
@@ -541,6 +577,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             settingsLoadFailed = false,
                         )
                     }
+                    if (!snapshot.settings.search.enabled || !snapshot.settings.search.shortcuts) clearSearchShortcuts()
+                    if (previous.settings.privateSpace.exposesApps && !snapshot.settings.privateSpace.exposesApps)
+                        searchIndex.removeIf { it.isPrivateSpace }
                     if (previous.isLoadingSettings ||
                         previous.settings.calendarAgenda != snapshot.settings.calendarAgenda ||
                         previous.settings.calendar.query != snapshot.settings.calendar.query ||
@@ -561,7 +600,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     if (previous.isLoadingSettings || previous.settings.mediaPlayer != snapshot.settings.mediaPlayer) {
                         mediaRepository.setEnabled(snapshot.settings.mediaPlayer)
                     }
-                    if (previous.isLoadingSettings || previous.settings.enabledIconPackPackages != snapshot.settings.enabledIconPackPackages ||
+                    if (snapshot.settings.mediaAlwaysVisible && !previous.settings.mediaAlwaysVisible) {
+                        mediaRepository.restoreDismissedSessions()
+                    }
+                    if (previous.isLoadingSettings || previous.settings.iconSourceOrder != snapshot.settings.iconSourceOrder ||
                         previous.settings.iconDesign != snapshot.settings.iconDesign ||
                         previous.settings.darkMode != snapshot.settings.darkMode ||
                         previous.settings.amoledMode != snapshot.settings.amoledMode ||
@@ -649,7 +691,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_uiState.value.privateAppsFailed) refreshPrivateApps()
         val favorites = _uiState.value.takeUnless { it.isLoadingApps || it.appLoadFailed }
             ?.let { categoryFavoriteOrder(it.settings, favoritesStore.favoritesFor(it.apps)) }
-        _uiState.update { it.copy(isDefaultHome = isDefaultHome, hasShortcutAccess = shortcutRepository.hasAccess(),
+        val shortcutAccess = shortcutRepository.hasAccess()
+        if (!shortcutAccess) clearSearchShortcuts()
+        else if (searchStyle != null) refreshSearchShortcutStyle()
+        _uiState.update { it.copy(isDefaultHome = isDefaultHome, hasShortcutAccess = shortcutAccess,
             categories = preferences.categories(), textMode = preferences.textMode,
             favoriteKeys = favorites?.toSet() ?: it.favoriteKeys, favoriteOrder = favorites ?: it.favoriteOrder) }
         // Wait for the stored pack choice: do not flash system icons on cold start.
@@ -684,7 +729,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun startupCacheKey(): String {
         val settings = _uiState.value.settings
         return LauncherAppCache.key(listOf(
-            "public-preview-4", settings.enabledIconPackPackages, settings.iconDesign, settings.darkMode,
+            "public-preview-5", settings.iconSourceOrder, settings.iconDesign, settings.darkMode,
             settings.useDynamicColors, settings.themeColor, settings.paletteStyle, settings.amoledMode,
             preferences.themedIcons, catalogConfiguration(),
             launcherThemeSeed(getApplication<Application>().resources, true, settings.themeColor),
@@ -989,7 +1034,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (privateSpaceController.state.value.user == user && privateSpaceController.state.value.serial == profile.serial &&
                     _uiState.value.settings.privateSpace.enabled) {
                     _uiState.update { it.copy(privateApps = apps.map { app -> app.copy(label = renames[app.key] ?: app.originalLabel) },
-                        shortcutApps = it.shortcutApps.filterNot(LauncherApp::isPrivateSpace) + savedShortcuts.map { app -> app.copy(label = renames[app.key] ?: app.originalLabel) },
+                        shortcutApps = it.shortcutApps.filterNot(LauncherApp::isPrivateSpace) +
+                            savedShortcuts.filter { app -> app.key in it.savedShortcutKeys }.map { app -> app.copy(label = renames[app.key] ?: app.originalLabel) },
                         privateAppsLoading = false) }
                 }
             } catch (error: Exception) {
@@ -1295,24 +1341,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val launched = app.shortcut?.let { shortcutRepository.launch(it, bounds, options) } ?: appRepository.launch(app, bounds, options)
         if (app.isPrivateSpace) privateSpaceController.finishAppLaunch(launched)
         if (launched && fromSearch && (!app.isPrivateSpace || _uiState.value.settings.privateSpace.exposesApps)) {
-            updateSettings { it.copy(search = it.search.recordApp(app.key)) }
+            updateSettings { it.copy(search = it.search.recordApp(app.key, app.activityKey)) }
         }
         return launched
     }
 
     fun preparePrivateAppLaunch(app: LauncherApp): Boolean = privateSpaceController.prepareAppLaunch(app.user, app.key)
 
-    private fun shortcutAppearanceInputs(app: LauncherApp, result: ShortcutResult): List<Any?> {
+    private fun shortcutStyleInputs(): List<Any?> {
         val settings = _uiState.value.settings
         val resources = getApplication<Application>().resources
-        return listOf(result, app, settings.iconDesign, settings.enabledIconPackPackages,
+        return listOf(settings.iconDesign, settings.iconSourceOrder,
             settings.darkMode, settings.useDynamicColors, settings.themeColor, settings.paletteStyle, settings.amoledMode,
-            result.shortcuts.map { itemsSnapshot.icons[it.key] }, preferences.themedIcons,
+            preferences.themedIcons,
             Configuration(resources.configuration), LocalDate.now(), launcherThemeSeed(resources, true, settings.themeColor))
     }
 
+    private fun shortcutAppearanceInputs(app: LauncherApp, result: ShortcutResult): List<Any?> =
+        listOf(result, app, result.shortcuts.map { itemsSnapshot.icons[it.key] }, shortcutStyleInputs())
+
     suspend fun loadShortcuts(app: LauncherApp): ShortcutResult {
         val source = shortcutRepository.shortcutsFor(app)
+        if (source.shortcuts.isEmpty()) return source
         val inputs = shortcutAppearanceInputs(app, source)
         styledShortcuts[app.key]?.takeIf { it.inputs == inputs }?.let { return it.result }
         val settings = _uiState.value.settings
@@ -1331,6 +1381,60 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun cachedShortcuts(app: LauncherApp): ShortcutResult? {
         val source = shortcutRepository.peek(app) ?: return null
         return styledShortcuts[app.key]?.takeIf { it.inputs == shortcutAppearanceInputs(app, source) }?.result ?: source
+    }
+
+    fun ensureSearchShortcuts(owners: List<LauncherApp>) {
+        val state = _uiState.value
+        if (!state.hasShortcutAccess || !state.settings.search.enabled || !state.settings.search.shortcuts) {
+            clearSearchShortcuts()
+            return
+        }
+        refreshSearchShortcutStyle()
+        searchIndex.activate(owners)
+    }
+
+    fun pauseSearchShortcuts() = searchIndex.pause()
+
+    private fun clearSearchShortcuts() {
+        searchStyle = null
+        searchIndex.clear()
+    }
+
+    private fun refreshSearchShortcutStyle() {
+        val next = shortcutStyleInputs()
+        if (searchStyle != null && searchStyle != next) searchIndex.invalidate({ true }, presentationOnly = true)
+        searchStyle = next
+    }
+
+    private fun onShortcutsChanged(packageName: String, user: android.os.UserHandle) {
+        viewModelScope.launch {
+            val personalUser = android.os.Process.myUserHandle()
+            if (user == personalUser && packageName in _uiState.value.settings.enabledIconPackPackages) {
+                styledShortcuts.evictAll()
+                searchIndex.invalidate({ it.packageName != packageName || (it.user ?: personalUser) != user },
+                    presentationOnly = true)
+            }
+            searchIndex.invalidate({ it.packageName == packageName && (it.user ?: personalUser) == user })
+        }
+    }
+
+    private suspend fun loadSearchShortcuts(owner: LauncherApp): List<IndexedSearchShortcut>? {
+        return try {
+            val result = loadShortcuts(owner)
+            if (result.status != ShortcutStatus.Ready) return null
+            if (result.shortcuts.isEmpty()) return emptyList()
+            withContext(Dispatchers.Default) {
+                result.asApps(owner).map { item ->
+                    val label = preferences.customLabel(item.key)
+                    IndexedSearchShortcut(if (label == null) item else item.copy(label = label))
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("LauncherViewModel", "Unable to index shortcuts for ${owner.key}", error)
+            null
+        }
     }
 
     fun prepareShortcuts(app: LauncherApp) {
@@ -1356,8 +1460,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun controlMedia(sessionId: String, command: MediaCommand): Boolean = mediaRepository.command(sessionId, command)
     fun dismissMedia(sessionId: String, revision: Long): Boolean {
-        // Recheck live playback after the exit animation, not only the gesture's starting state.
-        if (_uiState.value.settings.mediaKeepWhilePlaying && mediaRepository.state.value.nowPlaying?.playing == true) return false
+        // The settings or playback state may change while the dismissal animates.
+        val settings = _uiState.value.settings
+        if (settings.mediaAlwaysVisible) return false
+        if (settings.mediaKeepWhilePlaying && mediaRepository.state.value.nowPlaying?.playing == true) return false
         return mediaRepository.dismiss(sessionId, revision)
     }
     fun dismissNotification(key: String, revision: Long): Boolean = appNotifications.dismiss(key, revision)
@@ -1387,6 +1493,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         preferences.rename(app.key, label)
+        if (app.shortcut != null) searchIndex.invalidate({ it.packageName == app.packageName && it.userSerial == app.userSerial },
+            presentationOnly = true)
         if (app.shortcut != null) persistSettings { itemsRepository.rememberShortcut(app) }
         _uiState.update { state ->
             state.copy(apps = state.apps.map {
@@ -1488,6 +1596,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun showShortcutInAppList(app: LauncherApp, show: Boolean) = persistSettings {
         app.shortcut?.let { shortcutRepository.pin(listOf(it)) }
         itemsRepository.rememberShortcut(app, show)
+    }
+
+    suspend fun removeShortcut(app: LauncherApp): Boolean {
+        val shortcut = app.shortcut ?: return false
+        return settingsWriteMutex.withLock {
+            try {
+                withContext(NonCancellable) {
+                    val previousIcon = itemsSnapshot.icons[app.key]
+                    val favorites = favoritesStore.savedFavorites() ?: currentFavoriteOrder()
+                    val widgetIds = settingsRepository.removeShortcut(shortcut, favorites, shortcutRepository::unpin)
+                    favoritesStore.savedFavorites()?.takeIf { app.key in it }?.let { favoritesStore.toggle(app.key, it) }
+                    if (preferences.customLabel(app.key) != null) {
+                        preferences.rename(app.key, "")
+                        // A publisher can still offer an unpinned shortcut under its original name.
+                        searchIndex.invalidate({ it.packageName == app.packageName && it.userSerial == app.userSerial },
+                            presentationOnly = true)
+                    }
+                    preferences.categorize(app.key, null)
+                    if (widgetIds.isNotEmpty()) {
+                        val host = com.galaxyrio.gracelauncher.platform.HomeWidgetHost(getApplication())
+                        widgetIds.forEach { runCatching { host.deleteAppWidgetId(it) } }
+                    }
+                    if (previousIcon?.kind == "image") runCatching {
+                        if (!itemsRepository.isImageReferenced(previousIcon.source)) itemIcons.deleteImage(previousIcon)
+                    }.onFailure { Log.w("LauncherViewModel", "Unable to clean up shortcut icon", it) }
+                    true
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                Log.w("LauncherViewModel", "Unable to remove shortcut", error)
+                false
+            }
+        }
     }
 
     private suspend fun rememberPopupItems(apps: List<LauncherApp>) {
@@ -1648,6 +1789,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 fontLibrary = current.fontLibrary.without(imported),
                 appFontId = current.appFontId.takeUnless { it in imported },
                 listAppearance = current.listAppearance.copy(fontId = current.listAppearance.fontId.takeUnless { it in imported },
+                    symbolText = current.listAppearance.symbolText.withoutFonts(imported),
+                    notificationText = current.listAppearance.notificationText.withoutFonts(imported),
+                    notificationTitle = current.listAppearance.notificationTitle.withoutFonts(imported),
+                    notificationBody = current.listAppearance.notificationBody.withoutFonts(imported),
                     alphabet = current.listAppearance.alphabet.let { it.copy(fontId = it.fontId.takeUnless { id -> id in imported }) }),
                 clockStyle = current.clockStyle.withoutFonts(imported),
             ) }

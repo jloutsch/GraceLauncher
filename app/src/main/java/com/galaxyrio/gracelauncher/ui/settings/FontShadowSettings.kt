@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -22,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -40,7 +40,6 @@ import com.galaxyrio.gracelauncher.ui.theme.FontShadowText
 import com.galaxyrio.gracelauncher.ui.theme.LocalFontShadow
 import com.galaxyrio.gracelauncher.ui.theme.LocalFontShadowEnabled
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherTypography
-import com.galaxyrio.gracelauncher.ui.theme.LocalWallpaperFontColor
 import com.galaxyrio.gracelauncher.ui.theme.resolvedFontColor
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -119,42 +118,8 @@ internal fun FontShadowSettings(uiState: LauncherUiState, initial: FontShadow,
                     else LazyColumn(Modifier.fillMaxSize().testTag("font_shadow_controls"), state = listState,
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                         contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp + LocalSettingsBottomInset.current)) {
-                        item("presets") {
-                            DesignerSegment(0, 7, "font_shadow_presets") {
-                                DesignerConnectedChoices(FontShadowPreset.entries, draft.preset, enabled && !colorOpen, "font_shadow_preset",
-                                    label = { it.label() }, topPadding = 0.dp, onSelect = { draft = draft.select(it) })
-                            }
-                        }
-                        item("opacity") {
-                            DesignerSegment(1, 7, "font_shadow_opacity_segment") {
-                                DesignerSlider(stringResource(R.string.font_shadow_opacity), draft.opacity.toFloat(), 32f, 0f..100f,
-                                    enabled, "font_shadow_opacity") { value -> change { it.copy(opacity = value.toInt()) } }
-                            }
-                        }
-                        item("blur") {
-                            ShadowDimensionSlider(R.string.font_shadow_blur, draft.blur, 4f, 0f..48f,
-                                2, "font_shadow_blur", enabled) { value -> change { it.copy(blur = value) } }
-                        }
-                        item("offset_x") {
-                            ShadowDimensionSlider(R.string.font_shadow_offset_x, draft.offsetX, 0f, -24f..24f,
-                                3, "font_shadow_offset_x", enabled) { value -> change { it.copy(offsetX = value) } }
-                        }
-                        item("offset_y") {
-                            ShadowDimensionSlider(R.string.font_shadow_offset_y, draft.offsetY, 0f, -24f..24f,
-                                4, "font_shadow_offset_y", enabled) { value -> change { it.copy(offsetY = value) } }
-                        }
-                        item("spread") {
-                            ShadowDimensionSlider(R.string.font_shadow_spread, draft.spread, 0f, 0f..16f,
-                                5, "font_shadow_spread", enabled) { value -> change { it.copy(spread = value) } }
-                        }
-                        item("color") {
-                            val scheme = MaterialTheme.colorScheme
-                            val color = Color(draft.color.resolve(scheme.primary.toArgb(), colorScheme = scheme,
-                                fontColors = uiState.settings.fontColors, wallpaperColor = LocalWallpaperFontColor.current.toArgb()))
-                            SettingsActionItem(stringResource(R.string.icon_designer_color), fontColorSummary(draft.color),
-                                6, 7, "font_shadow_color", enabled, modifier = colorModifier,
-                                trailing = { Surface(Modifier.size(28.dp), CircleShape, color) {} }) { colorOpen = true }
-                        }
+                        shadowControls(draft, enabled && !colorOpen, "font_shadow", onChange = { draft = it },
+                            colorModifier = colorModifier, onColor = { colorOpen = true })
                     }
                 }
             }
@@ -172,6 +137,45 @@ internal fun FontShadowSettings(uiState: LauncherUiState, initial: FontShadow,
                 }
             }
         }, modifier = Modifier.testTag("font_shadow_unsaved"))
+}
+
+internal fun LazyListScope.shadowControls(shadow: FontShadow, enabled: Boolean, tag: String,
+    onChange: (FontShadow) -> Unit, colorModifier: Modifier, onColor: () -> Unit) {
+    fun custom(value: FontShadow) = onChange(value.copy(preset = FontShadowPreset.Custom).normalized())
+    item("presets") {
+        DesignerSegment(0, 7, "${tag}_presets") {
+            DesignerConnectedChoices(FontShadowPreset.entries, shadow.preset, enabled, "${tag}_preset",
+                label = { it.label() }, topPadding = 0.dp, onSelect = { onChange(shadow.select(it)) })
+        }
+    }
+    item("opacity") {
+        DesignerSegment(1, 7, "${tag}_opacity_segment") {
+            DesignerSlider(stringResource(R.string.font_shadow_opacity), shadow.opacity.toFloat(), FontShadow.Soft.opacity.toFloat(),
+                0f..100f, enabled, "${tag}_opacity") { custom(shadow.copy(opacity = it.toInt())) }
+        }
+    }
+    item("blur") {
+        ShadowDimensionSlider(R.string.font_shadow_blur, shadow.blur, FontShadow.Soft.blur, 0f..48f,
+            2, "${tag}_blur", enabled) { custom(shadow.copy(blur = it)) }
+    }
+    item("offset_x") {
+        ShadowDimensionSlider(R.string.font_shadow_offset_x, shadow.offsetX, 0f, -24f..24f,
+            3, "${tag}_offset_x", enabled) { custom(shadow.copy(offsetX = it)) }
+    }
+    item("offset_y") {
+        ShadowDimensionSlider(R.string.font_shadow_offset_y, shadow.offsetY, 0f, -24f..24f,
+            4, "${tag}_offset_y", enabled) { custom(shadow.copy(offsetY = it)) }
+    }
+    item("spread") {
+        ShadowDimensionSlider(R.string.font_shadow_spread, shadow.spread, 0f, 0f..16f,
+            5, "${tag}_spread", enabled) { custom(shadow.copy(spread = it)) }
+    }
+    item("color") {
+        val color = resolvedFontColor(shadow.color)
+        SettingsActionItem(stringResource(R.string.icon_designer_color), fontColorSummary(shadow.color),
+            6, 7, "${tag}_color", enabled, modifier = colorModifier,
+            trailing = { Surface(Modifier.size(28.dp), CircleShape, color) {} }, onClick = onColor)
+    }
 }
 
 @Composable
@@ -199,7 +203,7 @@ internal fun FontShadowOverrideItem(value: FontShadowOverride, index: Int, count
 }
 
 @Composable
-private fun FontShadowPreset.label(): String = stringResource(when (this) {
+internal fun FontShadowPreset.label(): String = stringResource(when (this) {
     FontShadowPreset.None -> R.string.settings_none
     FontShadowPreset.Soft -> R.string.font_shadow_soft
     FontShadowPreset.Sharp -> R.string.font_shadow_sharp

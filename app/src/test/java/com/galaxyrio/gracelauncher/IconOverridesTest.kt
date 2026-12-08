@@ -25,6 +25,8 @@ class IconOverridesTest {
             "squareAspectRatio" to { it.copy(squareAspectRatio = 1.5f) },
             "background" to { it.copy(background = IconColor.FromApp.copy(hueShift = 20)) },
             "foreground" to { it.copy(foreground = IconColor(0xff123456.toInt())) },
+            "trayOpacity" to { it.copy(trayOpacity = 40) },
+            "trayShadow" to { it.copy(trayShadow = FontShadow.Soft) },
             "addTray" to { it.copy(addTray = true) },
             "x" to { it.copy(x = 10f) }, "y" to { it.copy(y = -15f) },
             "size" to { it.copy(size = 150) }, "rotation" to { it.copy(rotation = -30f) },

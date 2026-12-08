@@ -12,6 +12,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import kotlinx.coroutines.sync.Mutex
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -126,6 +127,9 @@ abstract class LauncherSettingsDao {
     @Upsert
     abstract suspend fun hideApp(app: HiddenAppEntity)
 
+    @Query("DELETE FROM hidden_apps WHERE appKey = :key")
+    abstract suspend fun unhideApp(key: String)
+
     @Transaction
     open suspend fun replaceHiddenApps(apps: List<HiddenAppEntity>) {
         clearHiddenApps()
@@ -147,6 +151,8 @@ abstract class LauncherSettingsDao {
     exportSchema = true,
 )
 abstract class LauncherDatabase : RoomDatabase() {
+    /** HOME, Settings and Android's pin confirmation share a writer for system pins and their placements. */
+    internal val settingsWriteMutex = Mutex()
     abstract fun settingsDao(): LauncherSettingsDao
     abstract fun itemsDao(): LauncherItemsDao
 

@@ -68,7 +68,7 @@ internal fun GraceButton(settings: GraceButtonSettings, editing: Boolean, enable
     onGesture: (GraceButtonGesture, GraceButtonOrigin) -> Unit, onFinishEditing: () -> Unit,
     modifier: Modifier = Modifier, hidden: Boolean = false, heldOrigin: GraceButtonOrigin? = null,
     artwork: ImageBitmap? = null, design: IconDesign = GraceButtonIcon.defaults,
-    size: Dp = settings.layout.normalized().size.dp) {
+    size: Dp = settings.layout.normalized().size.dp, trayShadowDesign: IconDesign? = null) {
     val latestSettings by rememberUpdatedState(settings)
     val perform by rememberUpdatedState(onGesture)
     val haptics = LocalHapticFeedback.current
@@ -176,24 +176,24 @@ internal fun GraceButton(settings: GraceButtonSettings, editing: Boolean, enable
             translationY = heldOrigin?.let { it.bounds.center.y - bounds.center.y } ?: movement.y
             this.scaleX = heldOrigin?.let { it.bounds.width / bounds.width.coerceAtLeast(1f) } ?: scaleX
             this.scaleY = heldOrigin?.let { it.bounds.height / bounds.height.coerceAtLeast(1f) } ?: scaleY
-        })
+        }, trayShadowDesign = trayShadowDesign)
     }
 }
 
 /** A single visual for the desktop and position preview, without gesture handlers. */
 @Composable
 internal fun GraceButtonArtwork(artwork: ImageBitmap?, design: IconDesign, size: Dp,
-    editing: Boolean = false, modifier: Modifier = Modifier) {
+    editing: Boolean = false, modifier: Modifier = Modifier, trayShadowDesign: IconDesign? = null) {
     val shape = remember(design.shape, design.cookieSides, design.pebbleRoundness, design.squareCornerRadius, design.squareAspectRatio) {
         if (design.shape == IconShape.None) RectangleShape else GenericShape { bounds, _ ->
             addPath(iconShapePath(design.shape, design.cookieSides, bounds.minDimension,
                 design.pebbleRoundness, design.squareCornerRadius, design.squareAspectRatio).asComposePath())
         }
     }
-    Surface(modifier.size(size), shape = if (editing) CircleShape else shape,
+    Surface(modifier.size(size).iconTrayShadow(trayShadowDesign.takeUnless { editing }), shape = if (editing) CircleShape else shape,
         color = if (editing || artwork == null) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        shadowElevation = if (!editing && design.shape == IconShape.None) 0.dp else 6.dp * (size / 54.dp)) {
+        shadowElevation = if (!editing && (trayShadowDesign != null || design.shape == IconShape.None)) 0.dp else 6.dp * (size / 54.dp)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (!editing && artwork != null) Image(artwork, null, Modifier.fillMaxSize())
             else Icon(painterResource(if (editing) R.drawable.ms_check else R.drawable.ic_grace_solid), null,

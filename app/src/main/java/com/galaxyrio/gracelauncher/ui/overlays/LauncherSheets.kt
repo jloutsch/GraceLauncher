@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -366,7 +367,11 @@ private fun AppDetailsSheet(app: LauncherApp, actions: LauncherActions, onChange
                     DetailsAction(LauncherSymbol.Hourglass, stringResource(R.string.screen_time)) { onChange(null); actions.screenTime(app) }
                     DetailsAction(LauncherSymbol.Folder, stringResource(R.string.add_to_folder)) { onChange(LauncherOverlay.Categories(app, fromAppList)) }
                 }
-                if (app.shortcut == null) DetailsAction(LauncherSymbol.Delete, stringResource(R.string.uninstall)) { onChange(null); actions.uninstall(app) }
+                if (app.shortcut == null) {
+                    DetailsAction(LauncherSymbol.Delete, stringResource(R.string.uninstall)) { onChange(null); actions.uninstall(app) }
+                } else if (app.shortcut.isPinned || app.key in uiState.savedShortcutKeys) {
+                    DetailsAction(LauncherSymbol.Delete, stringResource(R.string.remove_shortcut), "remove_shortcut") { confirmDelete = true }
+                }
             }
         }
         DetailsAction(LauncherSymbol.Chevron, stringResource(R.string.advanced), "advanced", iconRotation = advancedRotation) { advanced = !advanced }
@@ -405,6 +410,33 @@ private fun AppDetailsSheet(app: LauncherApp, actions: LauncherActions, onChange
     }
     if (confirmDelete && folder != null) DeleteFolderDialog(folder.name, { confirmDelete = false }) {
         actions.deleteFolder(folder.id); onChange(null)
+    }
+    if (confirmDelete && app.shortcut != null) {
+        val scope = rememberCoroutineScope()
+        var removing by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { if (!removing) confirmDelete = false },
+            shape = RoundedCornerShape(40.dp),
+            title = { Text(stringResource(R.string.remove_shortcut)) },
+            text = { Text(if (failed) stringResource(R.string.remove_shortcut_failed)
+                else stringResource(R.string.remove_shortcut_confirmation, app.label)) },
+            confirmButton = {
+                TextButton(enabled = !removing, modifier = Modifier.testTag("shortcut_confirm_remove"), onClick = {
+                    removing = true
+                    scope.launch {
+                        if (actions.removeShortcut(app)) {
+                            confirmDelete = false
+                            onChange(returnTo)
+                        } else {
+                            removing = false
+                            failed = true
+                        }
+                    }
+                }) { Text(stringResource(R.string.remove_shortcut), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !removing, onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 

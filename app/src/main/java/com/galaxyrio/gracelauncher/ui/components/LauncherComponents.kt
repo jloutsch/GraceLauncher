@@ -13,6 +13,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.animateColorAsState
@@ -33,6 +34,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -47,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.clip
@@ -73,27 +74,31 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.ShortcutsFoldersSettings
 import com.galaxyrio.gracelauncher.data.PopupGesture
 import com.galaxyrio.gracelauncher.data.PopupGestureAction
 import com.galaxyrio.gracelauncher.data.CategoryIcon
+import com.galaxyrio.gracelauncher.data.AppStackInset
 import com.galaxyrio.gracelauncher.data.IconDisplaySettings
 import com.galaxyrio.gracelauncher.data.IconDisplayStyle
-import com.galaxyrio.gracelauncher.data.IconShape
 import com.galaxyrio.gracelauncher.data.LauncherApp
 import com.galaxyrio.gracelauncher.data.LauncherFolder
+import com.galaxyrio.gracelauncher.data.NotificationIndicator
+import com.galaxyrio.gracelauncher.data.NotificationTextLocation
 import com.galaxyrio.gracelauncher.data.PrivateSpaceFolderId
 import com.galaxyrio.gracelauncher.data.WorkProfileFolderId
 import com.galaxyrio.gracelauncher.data.RecentlyInstalledFolderId
-import com.galaxyrio.gracelauncher.data.icons.iconShapePath
 import com.galaxyrio.gracelauncher.data.notifications.AppNotification
-import com.galaxyrio.gracelauncher.data.notifications.isTitleRedundant
 import com.galaxyrio.gracelauncher.data.notifications.forDisplay
+import com.galaxyrio.gracelauncher.data.notifications.previewTitle
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
 import com.galaxyrio.gracelauncher.ui.theme.effectiveDisplay
+import com.galaxyrio.gracelauncher.ui.theme.resolvedFontColor
 
 // Retained desktop lists keep their scroll position under full-screen pages,
 // but must cancel the long press that opened the page before being unplaced.
@@ -128,7 +133,7 @@ internal fun IconBadge(app: LauncherApp, badgeSize: Dp, modifier: Modifier = Mod
 
 @Composable
 fun AppIcon(app: LauncherApp, modifier: Modifier = Modifier, size: Dp = 38.dp, applyDisplaySize: Boolean = true,
-    display: IconDisplaySettings = IconDisplaySettings()) {
+    display: IconDisplaySettings = IconDisplaySettings(), notificationCount: Int = 0) {
     val appearance = LocalLauncherAppearance.current
     val displaySize = size * if (applyDisplaySize) appearance.iconSize / 100f else 1f
     val style = display.style
@@ -140,20 +145,13 @@ fun AppIcon(app: LauncherApp, modifier: Modifier = Modifier, size: Dp = 38.dp, a
             style == IconDisplayStyle.Hidden -> Unit
             style == IconDisplayStyle.Dot -> {
                 val dotSize = (display.dotSize * if (applyDisplaySize) appearance.iconSize / 100f else 1f).dp
-                val dotShape = remember(display.dotShape, display.dotCookieSides,
-                    display.dotPebbleRoundness, display.dotSquareCornerRadius, display.dotSquareAspectRatio) {
-                    if (display.dotShape == IconShape.Circle || display.dotShape == IconShape.None) CircleShape
-                    else GenericShape { bounds, _ ->
-                        addPath(iconShapePath(display.dotShape, display.dotCookieSides, bounds.minDimension,
-                            display.dotPebbleRoundness, display.dotSquareCornerRadius, display.dotSquareAspectRatio).asComposePath())
-                    }
-                }
                 // Decorative only; rows keep their own label semantics.
                 val dotColor = Color(display.color.resolve(MaterialTheme.colorScheme.primary.toArgb(), app.originalIconColor,
                     colorScheme = MaterialTheme.colorScheme))
                 Box(Modifier.align(Alignment.Center).size(dotSize)) {
-                    Box(Modifier.fillMaxSize().background(dotColor, dotShape))
+                    Box(Modifier.fillMaxSize().background(dotColor, display.dotOutlineShape()))
                     if (showBadge) IconBadge(app, (dotSize * 0.55f).coerceAtLeast(9.dp), Modifier.align(Alignment.BottomEnd))
+                    if (notificationCount > 0) NotificationDot(app, dotSize, notificationCount, Modifier.align(Alignment.TopEnd))
                 }
             }
             appearance.themedIcons && app.monochromeIcon != null -> {
@@ -168,7 +166,7 @@ fun AppIcon(app: LauncherApp, modifier: Modifier = Modifier, size: Dp = 38.dp, a
                 }
             }
             app.icon != null -> {
-                Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(displaySize))
+                Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(displaySize).iconTrayShadow(app.trayShadowDesign))
             }
             app.folderId != null -> {
                 FolderIcon(Modifier, displaySize, when (app.folderId) {
@@ -198,6 +196,7 @@ fun AppIcon(app: LauncherApp, modifier: Modifier = Modifier, size: Dp = 38.dp, a
         if (showBadge && style != IconDisplayStyle.Dot && style != IconDisplayStyle.Hidden) {
             IconBadge(app, displaySize * 0.42f, Modifier.align(Alignment.BottomEnd))
         }
+        if (notificationCount > 0 && style == IconDisplayStyle.Full) NotificationDot(app, displaySize, notificationCount, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -230,6 +229,15 @@ fun LauncherAppRow(
     categoryIcon: CategoryIcon = CategoryIcon.None,
 ) {
     val display = app.effectiveDisplay(LocalLauncherAppearance.current)
+    val settings = LocalPopupGestureSettings.current
+    val visible = if (app.shortcut == null && app.user == null) notifications else emptyList()
+    val indicators = if (visible.isNotEmpty() && app.folderId == null) settings.notificationIndicators else emptySet()
+    val previews = if (NotificationIndicator.Text in indicators || app.folderId != null) settings.previewNotifications(visible) else emptyList()
+    val badgeCount = when {
+        NotificationIndicator.Dot !in indicators -> 0
+        !settings.indicatorStyle.showCount -> 1
+        else -> visible.sumOf { it.badgeCount.coerceAtLeast(1).toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
     LauncherRow(
         rowKey = "app:${app.key}",
         label = app.label,
@@ -246,14 +254,17 @@ fun LauncherAppRow(
         detailsDescription = stringResource(R.string.app_actions),
         modifier = modifier,
         highlighted = highlighted,
-        notifications = if (app.shortcut == null && app.user == null) notifications else emptyList(),
+        notifications = previews,
+        notificationIndicators = indicators,
+        notificationBadgeCount = badgeCount,
         usageText = usageText,
         categoryIcon = categoryIcon,
         showLabel = showLabel,
         animationComponents = listOf(app.componentName),
         animationUser = app.user ?: Process.myUserHandle(),
-        hiddenIcon = display.style == IconDisplayStyle.Hidden,
-    ) { iconModifier -> AppIcon(app, modifier = iconModifier, size = 40.dp, display = display) }
+        display = display,
+    ) { iconModifier -> AppIcon(app, modifier = iconModifier, size = LauncherRowIconSize, display = display,
+        notificationCount = badgeCount) }
 }
 
 @Composable
@@ -301,11 +312,11 @@ fun FolderRow(
         categoryIcon = categoryIcon,
         animationComponents = animationComponents,
         animationFolder = true,
-        hiddenIcon = display.style == IconDisplayStyle.Hidden,
+        display = display,
     ) { iconModifier ->
         AppIcon(app, modifier = iconModifier.launcherAnimationTarget(
             animationComponents, folder = true),
-            size = 40.dp, display = display)
+            size = LauncherRowIconSize, display = display)
     }
 }
 
@@ -334,7 +345,9 @@ private fun LauncherRow(
     animationComponents: List<android.content.ComponentName> = emptyList(),
     animationFolder: Boolean = false,
     animationUser: UserHandle = Process.myUserHandle(),
-    hiddenIcon: Boolean? = null,
+    display: IconDisplaySettings,
+    notificationIndicators: Set<NotificationIndicator> = emptySet(),
+    notificationBadgeCount: Int = 0,
     usageText: String? = null,
     categoryIcon: CategoryIcon = CategoryIcon.None,
     icon: @Composable (Modifier) -> Unit,
@@ -362,8 +375,21 @@ private fun LauncherRow(
     val pressed by interactionSource.collectIsPressedAsState()
     // A row whose icon is hidden (global or per-app) must keep its label —
     // otherwise hideFavoriteNames would leave an invisible, tappable app.
-    val hideIcon = hiddenIcon ?: (appearance.iconDisplay.style == IconDisplayStyle.Hidden)
+    val hideIcon = display.style == IconDisplayStyle.Hidden
     val labelVisible = showLabel || hideIcon
+    val framed = NotificationIndicator.Outline in notificationIndicators || NotificationIndicator.Shade in notificationIndicators
+    val iconOnly = !labelVisible && notifications.isEmpty()
+    val scaledIconSize = LauncherRowIconSize * (appearance.iconSize / 100f)
+    val frameSize = scaledIconSize + AppStackInset.dp * 2
+    val outlineRadius = popupSettings.indicatorStyle.outlineRadiusDp?.takeIf { NotificationIndicator.Outline in notificationIndicators }?.dp
+    val rowPadding = (list.appSpacing / 2f).dp
+    val status = when {
+        !hideIcon && notificationBadgeCount > 0 && popupSettings.indicatorStyle.showCount ->
+            pluralStringResource(R.plurals.notification_badge_count, notificationBadgeCount, notificationBadgeCount)
+        notifications.isEmpty() && (framed || (!hideIcon && NotificationIndicator.Dot in notificationIndicators)) ->
+            stringResource(R.string.app_has_notifications)
+        else -> null
+    }
     val highlight by animateColorAsState(
         // Keep the long-press state layer while a left action is being pulled.
         if (highlighted || pull != 0f) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.12f) else Color.Transparent,
@@ -376,7 +402,8 @@ private fun LauncherRow(
             it == PopupGestureAction.OpenPopup || (it == PopupGestureAction.OpenFirstItem && onSwipeLeft != null)
         }
     }
-    fun perform(gesture: PopupGesture, notification: AppNotification? = null, anchor: Rect = iconBounds()) {
+    fun perform(gesture: PopupGesture, notification: AppNotification? = null) {
+        val anchor = iconBounds()
         val handler = gestureActions.onGesture
         if (handler != null) handler(gestureOwner, gesture, anchor, notification)
         else when (resolve(gesture, notification)) {
@@ -405,6 +432,7 @@ private fun LauncherRow(
                 // Visual labels may be hidden, but TalkBack must still identify
                 // favorites and expose their existing launch/shortcut actions.
                 if (!labelVisible) contentDescription = label
+                if (status != null) stateDescription = status
                 selected = pressed || highlighted
                 customActions = buildList {
                     if (popupsEnabled) add(CustomAccessibilityAction(openDescription) { onOpen(iconBounds()); true })
@@ -424,111 +452,141 @@ private fun LauncherRow(
                     ({ perform(PopupGesture.DoubleTap) }) else null,
             ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .graphicsLayer { translationX = pullOffset }
-                .testTag("$rowKey:surface")
-                .clip(LauncherLayout.RowShape)
-                .background(highlight)
-                .indication(interactionSource, ripple(bounded = true, color = appearance.text))
-                .padding(horizontal = LauncherLayout.ContentInset, vertical = (list.appSpacing / 2f).dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!hideIcon) {
-                icon(Modifier.testTag("$rowKey:icon").onGloballyPositioned { iconCoordinates = it })
-                Spacer(Modifier.width(list.iconNameGap.dp))
+        Box(Modifier.fillMaxWidth().graphicsLayer { translationX = pullOffset }
+            .then(if (framed) Modifier.padding(vertical = (rowPadding - AppStackInset.dp / 2).coerceAtLeast(0.dp)) else Modifier),
+            contentAlignment = Alignment.CenterStart) {
+            if (framed) {
+                NotificationFrame(gestureOwner, display, notificationIndicators, scaledIconSize, iconOnly, outlineRadius,
+                    if (iconOnly) Modifier.size(frameSize) else Modifier.matchParentSize())
             }
-            Column(Modifier.weight(1f).then(
-                // Hidden mode drops the icon slot, so the label cell keeps the
-                // popup anchor and the launch/return animation target alive.
-                if (hideIcon) Modifier
-                    .onGloballyPositioned { iconCoordinates = it }
-                    .then(if (animationComponents.isNotEmpty())
-                        Modifier.launcherAnimationTarget(animationComponents, animationFolder, animationUser) else Modifier)
-                else Modifier)) {
-                AppNotificationLabel(label, notifications, labelVisible,
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = if (framed) frameSize else 48.dp)
+                    .testTag("$rowKey:surface")
+                    .clip(if (framed && !iconOnly) RoundedCornerShape(outlineRadius ?: appStackCornerRadius(scaledIconSize)) else LauncherLayout.RowShape)
+                    .background(highlight)
+                    .indication(interactionSource, ripple(bounded = true, color = appearance.text))
+                    .padding(horizontal = LauncherLayout.ContentInset, vertical = if (framed) AppStackInset.dp else rowPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppNotificationRowContent(label, notifications, labelVisible,
+                    icon = if (hideIcon) null else { iconModifier ->
+                        icon(iconModifier.testTag("$rowKey:icon").onGloballyPositioned { iconCoordinates = it })
+                    },
+                    onOpenPopup = { onPrepare(); onOpen(iconBounds()) },
+                    buttonEnabled = inputEnabled, buttonTag = "notification_arrow:$rowKey", openDescription = openDescription,
                     usageText = usageText,
-                    labelModifier = Modifier.testTag("$rowKey:label"),
-                    notificationBodyLines = if (popupSettings.singleLineNotificationPreviews) 1 else 2,
+                    labelModifier = Modifier.testTag("$rowKey:label").then(
+                        if (hideIcon) Modifier.onGloballyPositioned { iconCoordinates = it }
+                            .then(if (animationComponents.isNotEmpty())
+                                Modifier.launcherAnimationTarget(animationComponents, animationFolder, animationUser) else Modifier)
+                        else Modifier),
                     categoryIcon = if (showLabel) categoryIcon else CategoryIcon.None,
+                    trailing = trailing,
                     notificationContent = { notification, content ->
                         if (gestureActions.onGesture == null) content()
                         else PopupNotificationGesturePreview(
                             notification.key, notification.revision, inputEnabled && popupsEnabled, popupSettings,
                             resolve = { resolve(it, notification) },
-                            perform = { gesture, anchor -> perform(gesture, notification, anchor) },
-                            onDrag = { anchor, expanded ->
-                                gestureActions.onNotificationDrag?.invoke(gestureOwner, notification, anchor, expanded)
-                            }, onDragEnd = gestureActions.onDragEnd,
+                            perform = { gesture -> perform(gesture, notification) },
+                            onDrag = { expanded -> onDrag(iconBounds(), expanded) }, onDragEnd = onDragEnd,
                             onBoundsChanged = { notificationBounds[notification.key] = it },
                             onClick = { onClick(bounds, iconBounds()) }, onLongClick = onLongClick,
                             content = content)
                     })
             }
-            trailing?.invoke()
-            if (notifications.isNotEmpty()) {
-                IconButton(
-                    onClick = { onPrepare(); onOpen(iconBounds()) },
-                    enabled = inputEnabled,
-                    modifier = Modifier.size(48.dp).testTag("notification_arrow:$rowKey")
-                        .semantics { contentDescription = openDescription },
-                ) {
-                    LauncherIcon(LauncherSymbol.Chevron,
-                        Modifier.rotate(if (LocalLayoutDirection.current == LayoutDirection.Ltr) -90f else 90f),
-                        tint = appearance.text)
-                }
-            }
         }
     }
 }
 
+internal val LauncherRowIconSize = 40.dp
+
 /** Shared by wallpaper rows and the app rows inside a pop-up/folder. */
 @Composable
-internal fun AppNotificationLabel(
+internal fun RowScope.AppNotificationRowContent(
     label: String,
     notifications: List<AppNotification>,
     showLabel: Boolean,
-    modifier: Modifier = Modifier,
+    icon: (@Composable (Modifier) -> Unit)?,
+    onOpenPopup: (() -> Unit)?,
+    buttonEnabled: Boolean,
+    buttonTag: String,
+    openDescription: String,
     labelModifier: Modifier = Modifier,
     onWallpaper: Boolean = true,
     maxLines: Int = 1,
-    notificationBodyLines: Int = 1,
     usageText: String? = null,
     categoryIcon: CategoryIcon = CategoryIcon.None,
+    trailing: (@Composable () -> Unit)? = null,
     notificationContent: @Composable (AppNotification, @Composable () -> Unit) -> Unit = { _, content -> content() },
 ) = CompositionLocalProvider(LocalFontShadowEnabled provides (LocalFontShadowEnabled.current && onWallpaper)) {
     val style = listLabelStyle(onWallpaper)
     val list = LocalListAppearance.current
-    Column(modifier) {
-        if (showLabel) {
-            val notificationAgeText = notifications.firstOrNull()?.let { " · ${notificationAge(it.postedAt)}" }.orEmpty()
-            val labelContent: @Composable (Modifier) -> Unit = { contentModifier ->
-                if (usageText == null) {
-                    Text(label + notificationAgeText, modifier = contentModifier.then(labelModifier), style = style,
-                        maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-                } else Box(contentModifier.testTag("favorite_usage")) {
-                    Text(buildAnnotatedString {
-                        append(label)
-                        withStyle(SpanStyle(fontSize = (list.fontSize - 3).sp)) {
-                            withStyle(SpanStyle(color = style.color.copy(alpha = style.color.alpha * 0.65f))) {
-                                append(" · $usageText")
-                            }
-                            append(notificationAgeText)
-                        }
-                    }, modifier = labelModifier, style = style,
-                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    // The metadata beside the app name has its own appearance.
+    val secondaryStyle = if (notifications.isEmpty() && usageText == null) style else listLabelStyle(onWallpaper,
+        if (onWallpaper) list.notificationText else list.notificationText.copy(color = null))
+    val settings = LocalPopupGestureSettings.current
+    val contentAlignment = if (notifications.isNotEmpty() && !settings.centerNotificationIcons) Alignment.Top
+        else Alignment.CenterVertically
+    val popupButton: (@Composable (Modifier) -> Unit)? =
+        if (notifications.isNotEmpty() && settings.showNotificationPopupButton && onOpenPopup != null) {
+            { buttonModifier ->
+                IconButton(onClick = onOpenPopup, enabled = buttonEnabled,
+                    modifier = buttonModifier.testTag(buttonTag).semantics { contentDescription = openDescription }) {
+                    LauncherIcon(LauncherSymbol.Chevron,
+                        Modifier.rotate(if (LocalLayoutDirection.current == LayoutDirection.Ltr) -90f else 90f),
+                        tint = if (onWallpaper) LocalLauncherAppearance.current.text else LocalContentColor.current)
                 }
             }
-            if (categoryIcon == CategoryIcon.None) labelContent(Modifier)
-            else Row(verticalAlignment = Alignment.CenterVertically) {
-                // Shrink to the label while reserving room for the small category symbol.
-                labelContent(Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(4.dp))
-                CategoryIndicator(categoryIcon,
-                    Modifier.size(16.dp).testTag("category_indicator:${categoryIcon.name}"), tint = style.color)
+        } else null
+    val titleButton = if (settings.compactNotificationArrow) popupButton else null
+    val notificationBodyLines = if (settings.singleLineNotificationPreviews) 1 else 2
+    if (icon != null) {
+        icon(Modifier.align(contentAlignment))
+        if (showLabel || notifications.isNotEmpty() || trailing != null) Spacer(Modifier.width(list.iconNameGap.dp))
+    }
+    Column(Modifier.weight(1f).align(contentAlignment)) {
+        if (showLabel) {
+            val notificationTimeText = notifications.firstOrNull()?.let { " · ${notificationTime(it.postedAt)}" }.orEmpty()
+            val labelContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                if (usageText == null && notificationTimeText.isEmpty()) {
+                    Text(label, modifier = contentModifier.then(labelModifier), style = style,
+                        maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+                } else {
+                    val labelText = buildAnnotatedString {
+                        append(label)
+                        val metadata = SpanStyle(color = secondaryStyle.color, fontFamily = secondaryStyle.fontFamily,
+                            fontSize = if (usageText == null) secondaryStyle.fontSize else (list.notificationText.size - 3).sp)
+                        withStyle(metadata) {
+                            if (usageText != null) withStyle(SpanStyle(color = secondaryStyle.color.copy(alpha = secondaryStyle.color.alpha * 0.65f))) {
+                                append(" · $usageText")
+                            }
+                            append(notificationTimeText)
+                        }
+                    }
+                    if (usageText == null) Text(labelText, modifier = contentModifier.then(labelModifier), style = style,
+                        maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+                    else Box(contentModifier.testTag("favorite_usage")) {
+                        Text(labelText, modifier = labelModifier, style = style,
+                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            NotificationTitleLine(titleButton, style.lineHeight) {
+                if (categoryIcon == CategoryIcon.None) labelContent(Modifier)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    labelContent(Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(4.dp))
+                    val badgeSize = with(LocalDensity.current) { (list.symbolText.size * 16f / 18f).sp.toDp() }
+                    CategoryIndicator(categoryIcon, Modifier.size(badgeSize).testTag("category_indicator:${categoryIcon.name}"),
+                        tint = resolvedFontColor(list.symbolText.color, onWallpaper = onWallpaper))
+                }
             }
         }
-        val reduceRepeatedSenders = LocalPopupGestureSettings.current.reduceRepeatedSenders
+        if (notifications.isEmpty()) return@Column
+        val location = if (onWallpaper) NotificationTextLocation.AppList else NotificationTextLocation.AppsInPopups
+        val titleStyle = list.notificationTitle.displayStyle(location, body = false, base = secondaryStyle)
+        val bodyStyle = list.notificationBody.displayStyle(location, body = true, base = secondaryStyle)
+        val reduceRepeatedSenders = settings.reduceRepeatedSenders
         notifications.forEachIndexed { index, original ->
             val notification = remember(original, reduceRepeatedSenders) { original.forDisplay(reduceRepeatedSenders) }
             key(notification.key) {
@@ -536,18 +594,45 @@ internal fun AppNotificationLabel(
                 else if (showLabel) Spacer(Modifier.height(2.dp))
                 notificationContent(notification) {
                     Column {
-                        val previewStyle = style.copy(fontSize = (list.fontSize - 2).sp, color = style.color.copy(alpha = 0.88f))
-                        if (notification.title.isNotBlank() && (!reduceRepeatedSenders || !isTitleRedundant(notification.title, notification.text))) Text(notification.title,
-                            style = previewStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (notification.text.isNotBlank()) Text(
-                            text = if (notificationBodyLines > 1) notification.text else notification.text.replace('\n', ' '),
-                            modifier = Modifier.testTag("notification_preview:${notification.key}:body"),
-                            // Use the body's font metrics instead of the larger app label's line height.
-                            style = previewStyle.copy(lineHeight = TextUnit.Unspecified),
-                            maxLines = notificationBodyLines, overflow = TextOverflow.Ellipsis)
+                        val title = previewTitle(notification.sourceLabel, notification.title, notification.text, reduceRepeatedSenders,
+                            appName = notification.sourceLabel.ifBlank { if (showLabel) label else "" })
+                        val firstButton = if (!showLabel && index == 0) titleButton else null
+                        if (title.isNotBlank() || (firstButton != null && notification.text.isBlank())) {
+                            NotificationTitleLine(firstButton, titleStyle.lineHeight) {
+                                Text(title, Modifier.testTag("notification_preview:${notification.key}:title"),
+                                    style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (notification.text.isNotBlank()) {
+                            NotificationTitleLine(if (title.isBlank()) firstButton else null, bodyStyle.lineHeight) {
+                                Text(text = if (notificationBodyLines > 1) notification.text else notification.text.replace('\n', ' '),
+                                    modifier = Modifier.testTag("notification_preview:${notification.key}:body"),
+                                    style = bodyStyle.copy(lineHeight = TextUnit.Unspecified),
+                                    maxLines = notificationBodyLines, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+    trailing?.invoke()
+    if (!settings.compactNotificationArrow) popupButton?.invoke(Modifier.size(48.dp))
+}
+
+@Composable
+private fun NotificationTitleLine(button: (@Composable (Modifier) -> Unit)?, textHeight: TextUnit, content: @Composable () -> Unit) {
+    if (button == null) {
+        content()
+        return
+    }
+    val lineHeight = with(LocalDensity.current) { textHeight.toDp() }
+    val buttonWidth = lineHeight.coerceAtLeast(28.dp)
+    Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.padding(end = buttonWidth)) { content() }
+        // Measure the title first so the button cannot increase the height of its line.
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.TopEnd) {
+            button(Modifier.size(width = buttonWidth, height = lineHeight))
         }
     }
 }
@@ -561,5 +646,4 @@ data class AppRowGestures(
     val onOpenFirst: ((LauncherApp, Rect) -> Unit)? = null,
     val resolveGesture: ((LauncherApp, PopupGesture, AppNotification?) -> PopupGestureAction?)? = null,
     val onGesture: ((LauncherApp, PopupGesture, Rect, AppNotification?) -> Unit)? = null,
-    val onNotificationDrag: ((LauncherApp, AppNotification, Rect, Boolean) -> Unit)? = null,
 )

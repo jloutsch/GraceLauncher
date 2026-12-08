@@ -58,11 +58,12 @@ class AppNotificationStoreTest {
     }
 
     @Test fun groupSummaryIsNotDuplicatedAndDismissingChildOnlyCancelsThatKey() = main {
-        val summary = sbn(1, builder().setGroup("chat").setGroupSummary(true).build())
-        val first = sbn(2, builder().setGroup("chat").build())
+        val summary = sbn(1, builder().setGroup("chat").setGroupSummary(true).setNumber(5).build())
+        val first = sbn(2, builder().setGroup("chat").setNumber(4).build())
         val second = sbn(3, builder().setGroup("chat").build())
         listOf(summary, first, second).forEach(store::posted)
         assertEquals(setOf(first.key, second.key), notifications().map { it.key }.toSet())
+        assertEquals(5, notifications().sumOf { it.badgeCount })
         val item = notifications().first { it.key == first.key }
         assertTrue(store.dismiss(item.key, item.revision))
         assertEquals(listOf(first.key), cancelled)

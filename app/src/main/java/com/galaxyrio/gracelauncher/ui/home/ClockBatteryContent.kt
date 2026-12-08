@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.em
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.ClockBattery
 import com.galaxyrio.gracelauncher.ui.theme.LauncherBatteryState
+import com.galaxyrio.gracelauncher.ui.theme.textShadow
 
 /** One text run keeps the icon, percent and charging mark on the region's font baseline. */
 @Composable
@@ -63,11 +64,11 @@ internal fun ClockBatteryContent(
                 if (config.showIcon) put("battery", InlineTextContent(placeholder) {
                     Icon(painterResource(clockBatteryIcon(config.iconStyle, battery.percent, battery.isCharging)),
                         contentDescription = null, tint = iconColor,
-                        modifier = Modifier.fillMaxSize().testTag("clock_battery_icon"))
+                        modifier = Modifier.fillMaxSize().textShadow(textStyle.shadow).testTag("clock_battery_icon"))
                 })
                 if (showBolt) put("charging", InlineTextContent(placeholder) {
                     Icon(painterResource(R.drawable.ms_bolt), contentDescription = null, tint = iconColor,
-                        modifier = Modifier.fillMaxSize().testTag("clock_battery_bolt"))
+                        modifier = Modifier.fillMaxSize().textShadow(textStyle.shadow).testTag("clock_battery_bolt"))
                 })
             },
             style = textStyle.copy(textDirection = TextDirection.Ltr),

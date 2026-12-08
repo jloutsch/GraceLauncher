@@ -38,6 +38,7 @@ import com.galaxyrio.gracelauncher.data.tasks.TasksStatus
 import com.galaxyrio.gracelauncher.data.tasks.visibleTaskItems
 import com.galaxyrio.gracelauncher.data.weather.WeatherStatus
 import com.galaxyrio.gracelauncher.data.weather.WeatherConnectionMode
+import com.galaxyrio.gracelauncher.data.weather.currentWeatherAt
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.ScheduleStatus
@@ -48,12 +49,12 @@ import com.galaxyrio.gracelauncher.ui.home.ClockAgendaContent
 import com.galaxyrio.gracelauncher.ui.home.ClockTaskContent
 import com.galaxyrio.gracelauncher.ui.home.clockAgendaFields
 import com.galaxyrio.gracelauncher.ui.home.clockTaskFields
+import com.galaxyrio.gracelauncher.ui.home.rememberHomeTime
 import com.galaxyrio.gracelauncher.ui.weather.HourlyWeather
 import com.galaxyrio.gracelauncher.ui.weather.weatherAgendaDays
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.delay
 
 // Keep one compact column for action icons and markers, and one for agenda text.
 private val AgendaItemInset = 4.dp
@@ -70,19 +71,14 @@ fun AgendaSheet(
     val configuration = LocalConfiguration.current
     val locale = configuration.locales[0]
     val zone = ZoneId.systemDefault()
-    var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = Instant.now()
-            delay(60_000 - System.currentTimeMillis() % 60_000)
-        }
-    }
+    val now by rememberHomeTime()
     val today = now.atZone(zone).toLocalDate()
     val appearance = uiState.settings.agendaAppearance
     val widget = uiState.popups[AgendaWidgetKey].orEmpty().firstNotNullOfOrNull { it.widget }
     val widgetStack = uiState.folders.firstOrNull { it.key == appearance.widgetStackKey && it.isWidgetStack }
     val weatherEnabled = uiState.settings.weatherEnabled && !uiState.isLoadingSettings && !uiState.settingsLoadFailed
     val weather = uiState.weather.snapshot.takeIf { weatherEnabled }
+    val currentWeather = remember(weather, now) { weather?.currentWeatherAt(now) }
     val forecastDays = uiState.settings.weatherForecastDays
     val forecasts = remember(weather?.daily, today, forecastDays) {
         weather?.daily.orEmpty().filter { it.date >= today && it.date < today.plusDays(forecastDays.toLong()) }.associateBy { it.date }
@@ -90,11 +86,11 @@ fun AgendaSheet(
     val events = uiState.events.takeIf { uiState.settings.calendarAgenda }.orEmpty()
     val taskPreferences = uiState.settings.calendar.tasksOrg
     val tasksEnabled = taskPreferences.enabled && !uiState.isLoadingSettings && !uiState.settingsLoadFailed
-    val tasks = remember(uiState.tasks.tasks, taskPreferences, tasksEnabled, zone, locale, now) {
-        if (tasksEnabled) visibleTaskItems(uiState.tasks.tasks, taskPreferences, zone, locale, now) else emptyList()
+    val calendarDays = uiState.settings.calendar.daysAhead
+    val tasks = remember(uiState.tasks.tasks, taskPreferences, tasksEnabled, zone, locale, now, calendarDays) {
+        if (tasksEnabled) visibleTaskItems(uiState.tasks.tasks, taskPreferences, zone, locale, now, calendarDays) else emptyList()
     }
     val undatedTasks = remember(tasks) { tasks.filter { it.dueAt == null } }
-    val calendarDays = uiState.settings.calendar.daysAhead
     val bottomInset = launcherSheetBottomInset()
     val deprioritizeAllDay = uiState.settings.calendar.deprioritizeAllDay
     val groups = remember(events, tasks, forecasts, today, zone, forecastDays, calendarDays, deprioritizeAllDay,
@@ -138,7 +134,7 @@ fun AgendaSheet(
             }
             groups.forEach { (date, dayEntries) ->
                 if (appearance.showDailyContent) agendaItem(key = "day:$date") {
-                    AgendaDayHeader(date, today, forecasts[date], weather?.current.takeIf { date == today },
+                    AgendaDayHeader(date, today, forecasts[date], currentWeather.takeIf { date == today },
                         appearance, weatherEnabled, weather)
                 }
                 if (date == today) {

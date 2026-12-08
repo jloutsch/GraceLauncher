@@ -70,6 +70,7 @@ import com.galaxyrio.gracelauncher.data.ScheduleEvent
 import com.galaxyrio.gracelauncher.data.visibleAgendaEvents
 import com.galaxyrio.gracelauncher.data.weather.WeatherCurrent
 import com.galaxyrio.gracelauncher.data.weather.WeatherSnapshot
+import com.galaxyrio.gracelauncher.data.weather.currentWeatherAt
 import com.galaxyrio.gracelauncher.ui.components.LauncherLayout
 import com.galaxyrio.gracelauncher.ui.theme.LauncherBatteryState
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
@@ -114,12 +115,16 @@ internal fun HomeClockHeader(
     showTasks: Boolean = false,
     onTaskClick: (TaskItem) -> Unit = {},
     taskPreferences: TasksPreferences = TasksPreferences(),
+    taskDaysAhead: Int? = null,
     onCalendarClick: () -> Unit = onDateClick,
     onCalendarLongClick: (() -> Unit)? = null,
 ) {
+    val displayedWeather = remember(weatherSnapshot, weather, now) {
+        if (weatherSnapshot != null) weatherSnapshot.currentWeatherAt(now) else weather
+    }
     val regions = clockStyle.regions ?: if (showTasks) clockStyle.resolvedRegions(calendarAboveClock) else null
     if (regions == null) {
-        LegacyHomeClockHeader(now, event, onDateClick, onClockClick, showBattery, clockStyle, weather ?: weatherSnapshot?.current,
+        LegacyHomeClockHeader(now, event, onDateClick, onClockClick, showBattery, clockStyle, displayedWeather,
             modifier, interactive, clockTag, dateTag, onLongClick, onAnchorOffsetChange,
             showClock, showCalendar, calendarAboveClock, onWeatherClick, onCalendarClick, onCalendarLongClick)
         return
@@ -141,7 +146,7 @@ internal fun HomeClockHeader(
         ClockElement.Battery in regions.secondary.selected || ClockElement.Battery in regions.tertiary.selected
     val battery = if (showCalendar && showBattery && batterySelected &&
         (regions.battery.showIcon || regions.battery.showPercentage)) batteryOverride ?: rememberBatteryState() else null
-    val weatherVisible = hasHomeWeatherContent(weather, regions.weather, weatherSnapshot, now)
+    val weatherVisible = hasHomeWeatherContent(displayedWeather, regions.weather, weatherSnapshot, now)
     val agendaRows = if (showCalendar) visibleAgendaEvents(agendaEvents, now, limit = 0, deprioritizeAllDay = deprioritizeAllDay)
         .mapNotNull { current ->
             clockAgendaFields(current, regions.agenda.visibleFields).takeIf { it.isNotEmpty() }
@@ -149,7 +154,7 @@ internal fun HomeClockHeader(
         }
         .let { rows -> if (regions.agenda.eventCount > 0) rows.take(regions.agenda.eventCount) else rows }
         else emptyList()
-    val taskRows = if (showTasks) visibleTaskItems(tasks, taskPreferences, locale = locale, now = now).mapNotNull { task ->
+    val taskRows = if (showTasks) visibleTaskItems(tasks, taskPreferences, locale = locale, now = now, daysAhead = taskDaysAhead).mapNotNull { task ->
         clockTaskFields(task, regions.tasks.visibleFields).takeIf { it.isNotEmpty() }?.let { task to it }
     }.let { rows -> if (regions.tasks.taskCount > 0) rows.take(regions.tasks.taskCount) else rows } else emptyList()
     fun isVisible(element: ClockElement): Boolean = when (element) {
@@ -227,7 +232,7 @@ internal fun HomeClockHeader(
                     iconColor = colors.getValue(ClockColorPart.BatteryIcon))
             }
             ClockElement.Weather -> {
-                HomeWeather(weather, colors.getValue(ClockColorPart.Weather), textStyle, contentModifier,
+                HomeWeather(displayedWeather, colors.getValue(ClockColorPart.Weather), textStyle, contentModifier,
                     onClick = onWeatherClick.takeIf { interactive }, onLongClick = onLongClick.takeIf { interactive },
                     iconColor = colors.getValue(ClockColorPart.WeatherIcon), config = regions.weather, snapshot = weatherSnapshot, now = now)
             }

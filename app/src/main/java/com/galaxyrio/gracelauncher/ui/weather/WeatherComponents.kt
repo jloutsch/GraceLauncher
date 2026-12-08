@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
+import com.galaxyrio.gracelauncher.ui.theme.textShadow
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -249,13 +250,13 @@ fun HomeWeather(
                 val placeholder = Placeholder(1.15.em, 1.15.em, PlaceholderVerticalAlign.TextCenter)
                 put("weather", InlineTextContent(placeholder) {
                     WeatherIcon(current?.condition ?: WeatherCondition.Unknown, current?.isDaylight != false,
-                        Modifier.fillMaxSize().testTag("home_weather_icon"), tint = iconColor)
+                        Modifier.fillMaxSize().textShadow(textStyle.shadow).testTag("home_weather_icon"), tint = iconColor)
                 })
                 parts.forEach { part ->
                     part.labelIcon?.let { icon ->
                         put("weather_label_${part.field.name}", InlineTextContent(placeholder) {
                             Icon(painterResource(icon), contentDescription = null,
-                                modifier = Modifier.fillMaxSize().testTag("home_weather_label:${part.field.name}"), tint = iconColor)
+                                modifier = Modifier.fillMaxSize().textShadow(textStyle.shadow).testTag("home_weather_label:${part.field.name}"), tint = iconColor)
                         })
                     }
                 }

@@ -35,9 +35,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -71,6 +75,7 @@ import com.galaxyrio.gracelauncher.data.AlphabetAppearance
 import com.galaxyrio.gracelauncher.data.AppCategory
 import com.galaxyrio.gracelauncher.data.IconShape
 import com.galaxyrio.gracelauncher.data.icons.iconShapePath
+import com.galaxyrio.gracelauncher.ui.drawer.FolderSection
 import com.galaxyrio.gracelauncher.ui.drawer.GraceSection
 import com.galaxyrio.gracelauncher.ui.settings.categoryLabel
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
@@ -315,6 +320,9 @@ fun AlphabetRail(
                         LauncherIcon(LauncherSymbol.Star, Modifier.size(18.dp), tint = color)
                     } else if (letter == GraceSection) {
                         Box(Modifier.size(8.dp).background(color, CircleShape))
+                    } else if (letter == FolderSection) {
+                        AlphabetFolderMarker(color, Modifier.wrapContentSize(unbounded = true)
+                            .size(with(density) { fontSize.toDp() }), emphasized = isSelected)
                     } else if (category != null) {
                         CategoryIndicator(category.icon, Modifier.size(18.dp), tint = color)
                     } else {
@@ -351,8 +359,11 @@ fun AlphabetRail(
                         // rail; mirror its offset, not the glyph drawn inside it.
                         translationX = inwardDirection * (indicatorSize + railGlyphHalfWidth + indicatorGap - railWidth / 2f +
                             (basePull + extraPull) * wave)
-                        translationY = railTopPx + drift + (state.fingerY - indicatorSize / 2f)
-                            .coerceIn(0f, (railHeightPx - indicatorSize).coerceAtLeast(0f))
+                        // Clamp the center to the first/last glyph, not the whole
+                        // bubble to the rail. Its larger radius may extend beyond
+                        // either end without pushing it away from the selected item.
+                        val centerY = state.fingerY.coerceIn(cellHeightPx / 2f, (entries.size - 0.5f) * cellHeightPx)
+                        translationY = railTopPx + drift + centerY - indicatorSize / 2f
                         alpha = wave
                         scaleX = 0.85f + wave * 0.15f
                         scaleY = scaleX
@@ -375,6 +386,9 @@ fun AlphabetRail(
                         )
                     } else if (letter == GraceSection) {
                         Box(Modifier.size(16.dp).background(indicatorColor, CircleShape))
+                    } else if (letter == FolderSection) {
+                        AlphabetFolderMarker(indicatorColor,
+                            Modifier.size(with(density) { 28.sp.toDp() }.coerceAtMost(40.dp)))
                     } else if (category != null) {
                         CategoryIndicator(category.icon, Modifier.size(28.dp).testTag("alphabet_indicator_category"),
                             tint = indicatorColor)
@@ -385,6 +399,25 @@ fun AlphabetRail(
             }
         }
     }
+}
+
+/** Keep the folder marker's weight consistent without relying on a font's thin diamond glyph. */
+@Composable
+private fun AlphabetFolderMarker(color: Color, modifier: Modifier, emphasized: Boolean = false) {
+    Box(modifier.drawWithCache {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension * 0.34f
+        val diamond = Path().apply {
+            moveTo(center.x, center.y - radius)
+            lineTo(center.x + radius, center.y)
+            lineTo(center.x, center.y + radius)
+            lineTo(center.x - radius, center.y)
+            close()
+        }
+        val stroke = Stroke(width = size.minDimension * if (emphasized) 0.12f else 0.09f,
+            join = StrokeJoin.Round)
+        onDrawBehind { drawPath(diamond, color, style = stroke) }
+    })
 }
 
 /** Center the visible glyph in the indicator; the filled thumb never uses a wallpaper text shadow. */

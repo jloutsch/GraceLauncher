@@ -85,6 +85,8 @@ data class IconDesign(
     val squareAspectRatio: Float = 1f,
     val background: IconColor? = null,
     val foreground: IconColor? = null,
+    val trayOpacity: Int = 100,
+    val trayShadow: FontShadow = FontShadow(),
     val addTray: Boolean = false,
     val x: Float = 0f,
     val y: Float = 0f,
@@ -120,6 +122,8 @@ data class IconDesign(
                 squareAspectRatio = pick("squareAspectRatio", squareAspectRatio, defaults.squareAspectRatio),
                 background = pick("background", background, defaults.background),
                 foreground = pick("foreground", foreground, defaults.foreground),
+                trayOpacity = pick("trayOpacity", trayOpacity, defaults.trayOpacity),
+                trayShadow = pick("trayShadow", trayShadow, defaults.trayShadow),
                 addTray = pick("addTray", addTray, defaults.addTray),
                 x = pick("x", x, defaults.x), y = pick("y", y, defaults.y),
                 size = pick("size", size, defaults.size), rotation = pick("rotation", rotation, defaults.rotation),
@@ -152,6 +156,8 @@ data class IconDesign(
             if (value.squareAspectRatio != base.squareAspectRatio) add("squareAspectRatio")
             if (value.background != base.background) add("background")
             if (value.foreground != base.foreground) add("foreground")
+            if (value.trayOpacity != base.trayOpacity) add("trayOpacity")
+            if (value.trayShadow != base.trayShadow) add("trayShadow")
             if (value.addTray != base.addTray) add("addTray")
             if (value.x != base.x) add("x")
             if (value.y != base.y) add("y")
@@ -177,6 +183,7 @@ data class IconDesign(
         rotation = rotation.takeIf { it.isFinite() }?.coerceIn(-180f, 180f) ?: 0f,
         iconSize = iconSize.coerceIn(80, 150),
         background = background?.normalized(), foreground = foreground?.normalized(),
+        trayOpacity = trayOpacity.coerceIn(0, 100), trayShadow = trayShadow.normalized(),
     )
     internal fun json(): JSONObject = normalized().let { value ->
         JSONObject().put("shape", value.shape.name).put("cookieSides", value.cookieSides)
@@ -184,6 +191,7 @@ data class IconDesign(
             .put("squareAspectRatio", value.squareAspectRatio)
             .put("x", value.x).put("y", value.y).put("size", value.size).put("addTray", value.addTray)
             .put("rotation", value.rotation)
+            .put("trayOpacity", value.trayOpacity).put("trayShadow", value.trayShadow.json())
             .put("iconSize", value.iconSize).put("themeIcons", value.themeIcons)
             .put("themeUnsupportedIcons", value.themeUnsupportedIcons)
             .put("applyToShortcuts", value.applyToShortcuts)
@@ -209,6 +217,8 @@ data class IconDesign(
                 background = IconColor.decode(if (it.optBoolean("addTray") && it.has("trayColor"))
                     it.optJSONObject("trayColor") else it.optJSONObject("background")),
                 foreground = IconColor.decode(it.optJSONObject("foreground")),
+                trayOpacity = it.optInt("trayOpacity", 100),
+                trayShadow = FontShadow.decode(it.optJSONObject("trayShadow")),
                 addTray = it.optBoolean("addTray"),
                 x = it.optDouble("x", 0.0).toFloat(), y = it.optDouble("y", 0.0).toFloat(),
                 size = it.optInt("size", 100),

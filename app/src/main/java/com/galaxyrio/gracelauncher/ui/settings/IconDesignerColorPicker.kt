@@ -46,10 +46,13 @@ import java.util.Locale
 internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: Int, default: IconColor?,
     onChange: (IconColor?) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, fallback: Int = theme,
     allowFromApp: Boolean = false, appColor: Int? = null, fontColors: FontColors? = null,
-    fromAppLabel: String? = null, fromAppSummary: String? = null) {
+    fromAppLabel: String? = null, fromAppSummary: String? = null,
+    inheritedFontColor: IconColor = IconColor(0, fontColorId = FontColors.WallpaperId),
+    onDelete: (() -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
-    // An inherited wallpaper text color is a live palette reference, not a fixed swatch.
-    val selectedColor = choice ?: if (fontColors != null) IconColor(0, fontColorId = FontColors.WallpaperId) else null
+    // Keep inherited text colors linked to their palette or Material surface role.
+    val selectedColor = choice?.takeUnless { it.fontColorId != null && fontColors != null && fontColors.color(it.fontColorId) == null }
+        ?: inheritedFontColor.takeIf { fontColors != null }
     val initial = selectedColor?.resolve(theme, appColor, scheme, fontColors,
         wallpaperColor = LocalWallpaperFontColor.current.toArgb()) ?: fallback
     val openFontColors = LocalOpenFontColors.current
@@ -100,7 +103,7 @@ internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: I
                 if (selected == source) return@DesignerConnectedChoices
                 when (selected) {
                     IconColorSource.Theme -> {
-                        if (fontColors != null) onChange(IconColor(0, fontColorId = FontColors.WallpaperId))
+                        if (fontColors != null) onChange(inheritedFontColor)
                         else { showColor(theme); onChange(IconColor.Theme) }
                     }
                     IconColorSource.FromApp -> { showColor(appColor ?: theme); onChange(IconColor.FromApp) }
@@ -109,7 +112,8 @@ internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: I
             }
             if (source == IconColorSource.Theme && fontColors != null) {
                 OutlinedButton(onClick = { showFontColors = true }, modifier = Modifier.fillMaxWidth().testTag("font_color_presets")) {
-                    Text(referencedColor?.let { fontColorLabel(it) } ?: stringResource(R.string.font_color_saved))
+                    Text(referencedColor?.let { fontColorLabel(it) } ?: selectedColor?.materialRole?.localizedLabel()
+                        ?: stringResource(R.string.font_color_saved))
                 }
             }
             if (source == IconColorSource.Theme && fontColors == null) {
@@ -169,7 +173,13 @@ internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: I
                     onChange(automatic.copy(brightnessShift = it.toInt()))
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (onDelete != null) TextButton(onClick = onDelete,
+                    modifier = Modifier.testTag("icon_designer_color_delete"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = scheme.error)) {
+                    Text(stringResource(R.string.settings_delete))
+                }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { onChange(default); onClose() }, Modifier.testTag("icon_designer_color_reset")) {
                     Text(stringResource(R.string.icon_designer_reset))
                 }

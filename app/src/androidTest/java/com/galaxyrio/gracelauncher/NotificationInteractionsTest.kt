@@ -162,8 +162,14 @@ class NotificationInteractionsTest {
         val defaults = ShortcutsFoldersSettings.decode("{}")
         assertTrue(defaults.notificationActions && defaults.notificationDirectReply && defaults.notificationSuggestedReplies && defaults.notificationProgress)
         assertFalse(defaults.widerNotificationDetails)
+        assertTrue(defaults.centerNotificationIcons)
+        assertFalse(defaults.showAbsoluteNotificationTime)
+        assertTrue(defaults.showNotificationPopupButton)
+        assertFalse(defaults.compactNotificationArrow)
         val edited = defaults.copy(notificationActions = false, notificationDirectReply = false,
-            notificationSuggestedReplies = false, notificationProgress = false, widerNotificationDetails = true)
+            notificationSuggestedReplies = false, notificationProgress = false, widerNotificationDetails = true,
+            centerNotificationIcons = false, showAbsoluteNotificationTime = true, showNotificationPopupButton = false,
+            compactNotificationArrow = true)
         assertEquals(edited, ShortcutsFoldersSettings.decode(edited.encode()))
         assertTrue(defaults.copy(notificationActions = false).notificationDirectReply)
     }

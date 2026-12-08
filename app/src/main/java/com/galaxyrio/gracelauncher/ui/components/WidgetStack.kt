@@ -96,7 +96,7 @@ internal fun WidgetStack(
         return
     }
     val hosted = widgets.associate { layout -> layout.widgetId to key(layout.widgetId) { rememberHostedWidget(layout) } }
-    val appRowHeight = appStackHeight(displayedIconSize.value).toInt()
+    val appRowHeight = pagedAppStackHeight(displayedIconSize.value).toInt()
     val tallest = maxOf(widgets.maxOfOrNull { layout ->
         val widget = hosted.getValue(layout.widgetId)
         (layout.widgetHeightDp.takeIf { it > 0 } ?: widget.defaultHeight).coerceIn(widget.minHeight, widget.maxHeight)

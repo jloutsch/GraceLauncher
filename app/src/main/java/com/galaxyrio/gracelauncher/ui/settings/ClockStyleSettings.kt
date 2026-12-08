@@ -665,6 +665,7 @@ private fun ClockStylePreview(
                         now = now, event = events.firstOrNull(), onDateClick = {}, onClockClick = {}, agendaEvents = events,
                         tasks = tasks, showTasks = true,
                         taskPreferences = uiState.settings.calendar.tasksOrg,
+                        taskDaysAhead = uiState.settings.calendar.daysAhead,
                         showBattery = true, clockStyle = style,
                         showClock = true, showCalendar = true,
                         calendarAboveClock = uiState.settings.calendarAboveClock,

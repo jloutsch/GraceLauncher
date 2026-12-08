@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
@@ -30,18 +32,27 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.LauncherApp
+import com.galaxyrio.gracelauncher.data.NotificationTextLocation
+import com.galaxyrio.gracelauncher.data.PopupGesture
+import com.galaxyrio.gracelauncher.data.PopupGestureAction
 import com.galaxyrio.gracelauncher.data.notifications.*
 import com.galaxyrio.gracelauncher.ui.components.LocalPopupGestureSettings
+import com.galaxyrio.gracelauncher.ui.components.LocalListAppearance
 import com.galaxyrio.gracelauncher.ui.components.AppIcon
+import com.galaxyrio.gracelauncher.ui.components.CardSwipeAction
 import com.galaxyrio.gracelauncher.ui.components.SwipeDismissContainer
-import com.galaxyrio.gracelauncher.ui.components.notificationAge
+import com.galaxyrio.gracelauncher.ui.components.displayStyle
+import com.galaxyrio.gracelauncher.ui.components.notificationTime
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun NotificationPopupItem(
@@ -49,6 +60,8 @@ internal fun NotificationPopupItem(
     notification: AppNotification,
     onOpen: () -> Unit,
     onDismiss: () -> Boolean,
+    resolveGesture: (PopupGesture) -> PopupGestureAction?,
+    performGesture: suspend (PopupGesture) -> Boolean,
     modifier: Modifier = Modifier,
     gesturesEnabled: Boolean = true,
     dismissResistance: Int = 75,
@@ -56,6 +69,7 @@ internal fun NotificationPopupItem(
     onAction: (AppNotificationAction, String?, Boolean) -> NotificationActionResult = { _, _, _ -> NotificationActionResult.Unavailable },
 ) {
     val settings = LocalPopupGestureSettings.current
+    val scope = rememberCoroutineScope()
     val display = remember(notification, settings.reduceRepeatedSenders) { notification.forDisplay(settings.reduceRepeatedSenders) }
     val icon = rememberNotificationImage(notification.icon)
     val context = LocalContext.current
@@ -117,14 +131,26 @@ internal fun NotificationPopupItem(
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)
             .padding(12.dp)) {
             val wide = settings.widerNotificationDetails
-            Column(Modifier.fillMaxWidth().clickable(enabled = notification.canOpen && interactive, onClick = onOpen)) {
+            val doubleTap = replyTarget == null && resolveGesture(PopupGesture.DoubleTap) != null
+            Column(Modifier.fillMaxWidth().combinedClickable(enabled = interactive && (notification.canOpen || doubleTap),
+                onClick = { if (notification.canOpen) onOpen() },
+                onDoubleClick = if (doubleTap) ({ scope.launch { performGesture(PopupGesture.DoubleTap) } }) else null)) {
                 Row(verticalAlignment = if (wide) Alignment.CenterVertically else Alignment.Top) {
                     if (icon != null) Image(icon, null, Modifier.size(36.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                     else AppIcon(app, size = 36.dp)
                     Spacer(Modifier.width(22.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${header(app, display, settings.reduceRepeatedSenders)} · ${notificationAge(notification.postedAt)}",
-                            style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        val base = MaterialTheme.typography.bodyLarge
+                        val title = LocalListAppearance.current.notificationTitle.displayStyle(NotificationTextLocation.Popup,
+                            body = false, base = base)
+                        val time = notificationTime(notification.postedAt)
+                        val titleText = buildAnnotatedString {
+                            withStyle(title.toSpanStyle()) { append(header(app, display, settings.reduceRepeatedSenders)) }
+                            append(" · $time")
+                        }
+                        val lineHeight = if (title.lineHeight > base.lineHeight) title.lineHeight else base.lineHeight
+                        Text(titleText, style = base.copy(lineHeight = lineHeight),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("notification_header:${notification.key}"))
                         if (!wide && display.text.isNotBlank()) {
                             Spacer(Modifier.height(4.dp))
@@ -176,9 +202,13 @@ internal fun NotificationPopupItem(
                             if (action.emphasized) Button(click, tag, enabled = enabled,
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                                 Text(action.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            } else TextButton(click, tag, enabled = enabled,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
-                                Text(action.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            } else Box(tag.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(24.dp))
+                                .clickable(enabled = enabled, role = Role.Button, onClick = click),
+                                contentAlignment = Alignment.CenterStart) {
+                                // Plain text, not TextButton: its padding and minimum width push the label off the text's left edge.
+                                Text(action.title, Modifier.padding(end = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f))
                             }
                         }
                     }
@@ -199,16 +229,27 @@ internal fun NotificationPopupItem(
     }
     // Keep text selection and cursor drags out of the card's horizontal dismiss recognizer.
     if (replyTarget != null) Box(modifier.fillMaxWidth().testTag("notification:${notification.key}")) { body() }
-    else SwipeDismissContainer(notification.key to notification.revision, onDismiss,
+    else SwipeDismissContainer(Triple(notification.key, notification.revision, settings.insideGestures), onDismiss,
         modifier.fillMaxWidth().testTag("notification:${notification.key}"),
-        enabled = notification.canDismiss && gesturesEnabled,
+        enabled = interactive, canDismiss = notification.canDismiss,
+        swipeLeft = resolveGesture(PopupGesture.SwipeLeft).cardSwipe(),
+        swipeRight = resolveGesture(PopupGesture.SwipeRight).cardSwipe(),
+        onSwipe = { right -> performGesture(if (right) PopupGesture.SwipeRight else PopupGesture.SwipeLeft) },
         resistance = dismissResistance, thresholdDp = dismissThresholdDp, content = body)
+}
+
+private fun PopupGestureAction?.cardSwipe(): CardSwipeAction? = when (this) {
+    PopupGestureAction.DismissNotification, PopupGestureAction.DismissFirstNotification -> CardSwipeAction.Dismiss
+    // A bulk clear can show a confirmation while the card is still on screen.
+    PopupGestureAction.DismissAllNotifications, PopupGestureAction.OpenFirstNotification -> CardSwipeAction.Activate
+    else -> null
 }
 
 @Composable
 private fun NotificationBody(display: AppNotification) {
-    Text(display.text, style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("notification_body:${display.key}"))
+    val style = LocalListAppearance.current.notificationBody.displayStyle(NotificationTextLocation.Popup,
+        body = true, base = MaterialTheme.typography.bodyMedium)
+    Text(display.text, style = style, modifier = Modifier.testTag("notification_body:${display.key}"))
 }
 
 @Composable

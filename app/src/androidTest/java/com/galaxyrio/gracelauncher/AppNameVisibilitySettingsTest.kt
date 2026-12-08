@@ -28,8 +28,9 @@ class AppNameVisibilitySettingsTest {
                     onBack = {}, onManageFonts = {})
             }
         }
-        // Fork: taller slider rows put these buttons and the switch under the floating toolbar after a minimal scroll; scroll to the end instead.
-        compose.onNodeWithTag("list_appearance_controls").performScrollToIndex(10)
+        // Fork: taller slider rows put these buttons and the switch under the floating toolbar after a minimal scroll;
+        // bring the names row to the top instead.
+        compose.onNodeWithTag("list_appearance_controls").performScrollToKey("names")
         compose.onNodeWithTag("list_names_home").assertIsOn()
         compose.onNodeWithTag("list_names_app_list").assertIsOn()
         compose.runOnIdle { assertEquals(AppNameVisibility.Both, state.settings.listAppearance.names) }

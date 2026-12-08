@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -19,6 +20,7 @@ import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.ShortcutsFoldersSettings
 import com.galaxyrio.gracelauncher.data.GraceButtonSettings
 import com.galaxyrio.gracelauncher.data.GraceButtonGesture
+import com.galaxyrio.gracelauncher.platform.restartAfterRestore
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.labelRes
@@ -64,8 +66,13 @@ internal fun AdvancedSettings(onBack: () -> Unit,
             }
             item { SettingsHeading(stringResource(R.string.settings_debug)) }
             item {
-                SettingsActionItem(stringResource(R.string.choose_default_launcher), null, 0, 1, "debug_choose_default_home",
+                SettingsActionItem(stringResource(R.string.choose_default_launcher), null, 0, 2, "debug_choose_default_home",
                     leading = { LauncherIcon(LauncherSymbol.Home) }, onClick = onChooseDefaultHome)
+            }
+            item {
+                val context = LocalContext.current
+                SettingsActionItem(stringResource(R.string.restart_launcher), null, 1, 2, "debug_restart_launcher",
+                    leading = { LauncherIcon(LauncherSymbol.History2) }) { restartAfterRestore(context) }
             }
         }
     }

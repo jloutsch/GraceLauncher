@@ -88,4 +88,29 @@ class AppManagementSettingsTest {
         compose.onNodeWithTag("app_details_hide").performClick()
         compose.runOnIdle { assertEquals(apps[0], hidden) }
     }
+
+    @Test fun shortcutRemovalIsOfferedForSavedOrPinnedItemsAndNeverUninstallsTheirOwner() {
+        val published = LauncherShortcut("site", apps[0].packageName, "Website", null)
+        var item by mutableStateOf(published.asApp(apps[0]))
+        var state by mutableStateOf(LauncherUiState(apps = apps, isLoadingApps = false))
+        var removed: String? = null
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherOverlays(LauncherOverlay.AppDetails(item), state, LauncherActions(
+                    removeShortcut = { removed = it.key; true }, uninstall = { fail("Tried to uninstall the browser") },
+                ), onChange = {}, onLaunchApp = {}, onToggleFavorite = {}, onRequestCalendar = {})
+            }
+        }
+        compose.onNodeWithTag("remove_shortcut").assertDoesNotExist()
+        compose.runOnIdle { item = published.copy(isPinned = true).asApp(apps[0]) }
+        compose.onNodeWithTag("remove_shortcut").assertExists()
+        compose.runOnIdle {
+            item = published.asApp(apps[0])
+            state = state.copy(savedShortcutKeys = setOf(item.key))
+        }
+        compose.onNodeWithTag("remove_shortcut").performScrollTo().performClick()
+        compose.runOnIdle { assertNull(removed) }
+        compose.onNodeWithTag("shortcut_confirm_remove").performClick()
+        compose.runOnIdle { assertEquals(item.key, removed) }
+    }
 }

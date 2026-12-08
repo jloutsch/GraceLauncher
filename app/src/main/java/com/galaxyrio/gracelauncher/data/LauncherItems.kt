@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /**
  * Shared Icon designer data, also written by the desktop's per-item editor.
- * Overrides precede the enabled pack order. Resource names survive pack updates.
+ * Single overrides take effect when the enabled source order reaches the designer.
  */
 data class ItemIcon(val kind: String, val source: String = "", val name: String = "", val design: IconDesign? = null,
     /** Per-item icon-display override, null inherits the shared setting. */
@@ -96,6 +96,7 @@ abstract class LauncherItemsDao {
     @Query("DELETE FROM item_icons WHERE itemKey = :key") abstract suspend fun resetIcon(key: String)
     @Query("DELETE FROM item_icons WHERE itemKey IN (:keys)") abstract suspend fun resetIcons(keys: List<String>)
     @Upsert abstract suspend fun saveShortcut(value: SavedShortcutEntity)
+    @Query("DELETE FROM saved_shortcuts WHERE itemKey = :key") abstract suspend fun deleteShortcut(key: String)
     @Upsert abstract suspend fun savePopup(value: AppPopupEntity)
     @Query("DELETE FROM app_popups WHERE ownerKey = :key") abstract suspend fun deletePopup(key: String)
 }
