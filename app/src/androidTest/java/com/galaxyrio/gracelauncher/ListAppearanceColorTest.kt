@@ -98,7 +98,9 @@ class ListAppearanceColorTest {
         assertEquals(18.sp, nodeText("$sample:body").layoutInput.style.fontSize)
 
         compose.onNodeWithTag("notification_tab:Color").performClick()
-        scrollTo("notification_color:ListBody", "notification_color_controls").performClick()
+        // Fork: on shorter screens a minimal scroll leaves this row under the floating tab bar; bring it to the top.
+        compose.onNodeWithTag("notification_color_controls").performScrollToKey("color:ListBody")
+        compose.onNodeWithTag("notification_color:ListBody").performClick()
         compose.onNodeWithTag("icon_designer_color_source:Fixed", true).performClick()
         compose.onNodeWithTag("icon_designer_hex").performTextReplacement("F15C42")
         compose.onNodeWithTag("settings_back").performClick()
