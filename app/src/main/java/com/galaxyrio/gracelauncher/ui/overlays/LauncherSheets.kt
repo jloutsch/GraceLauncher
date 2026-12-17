@@ -61,7 +61,9 @@ sealed interface LauncherOverlay {
     data class AppDetails(val app: LauncherApp, val popupOwner: LauncherApp? = null, val returnTo: Folder? = null, val fromAppList: Boolean = false) : LauncherOverlay
     data class IconDesigner(val app: LauncherApp, val popupOwner: LauncherApp? = null, val returnTo: Folder? = null, val fromAppList: Boolean = false) : LauncherOverlay
     data class EditPopup(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
-    data class Folder(val folder: LauncherFolder, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState()) : LauncherOverlay
+    /** Fork: [parent] is the pop-up this folder was opened from; its header's back arrow returns there. */
+    data class Folder(val folder: LauncherFolder, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState(),
+        val parent: LauncherOverlay? = null) : LauncherOverlay
     data class FolderSettings(val folderId: String) : LauncherOverlay
     data class Categories(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
     data class CategoryApps(val name: String) : LauncherOverlay
@@ -106,13 +108,14 @@ internal fun LauncherOverlays(
         if (item.folderId != null) {
             // Built-in protected profiles cannot be members of an app/folder pop-up.
             // A folder opened from a pop-up keeps that pop-up's top edge, so its apps start where the parent's did.
-            val parentTop = when (overlay) {
-                is LauncherOverlay.Folder -> overlay.reveal.placedTop
-                is LauncherOverlay.Shortcuts -> overlay.reveal.placedTop
+            val parentReveal = when (overlay) {
+                is LauncherOverlay.Folder -> overlay.reveal
+                is LauncherOverlay.Shortcuts -> overlay.reveal
                 else -> null
             }
             uiState.folders.firstOrNull { it.id == item.folderId }?.let {
-                onChange(LauncherOverlay.Folder(it, bounds, ShortcutRevealState(alignTop = parentTop)))
+                onChange(LauncherOverlay.Folder(it, bounds, ShortcutRevealState(alignTop = parentReveal?.placedTop),
+                    parent = overlay.takeIf { parentReveal != null }))
             }
         } else {
             onChange(null)
@@ -223,6 +226,7 @@ internal fun LauncherOverlays(
             onDismiss = { if (isPrivate) actions.closePrivateSpace(); onChange(null) },
             onLaunchApp = launchPopupItem,
             onEdit = edit,
+            onBack = overlay.parent?.let { parent -> { onChange(parent) } },
         )
         return
     }

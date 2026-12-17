@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.paneTitle
@@ -90,11 +92,12 @@ fun FolderPopup(
     actions: LauncherActions = LauncherActions(), onDetails: (LauncherApp) -> Unit = {},
     showNames: Boolean = true,
     onOpenAppPopup: ((LauncherApp, Rect) -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
 ) = ShortcutPopup(
     app = uiState.folderItem(folder), anchor = anchor, hasAccess = uiState.hasShortcutAccess,
     actions = actions, onLaunchApp = {}, onDismiss = onDismiss, reveal = reveal,
     uiState = uiState, onEdit = onEdit, onDetails = onDetails, onLaunchItem = onLaunchApp,
-    showNames = showNames, onOpenAppPopup = onOpenAppPopup,
+    showNames = showNames, onOpenAppPopup = onOpenAppPopup, onBack = onBack,
 )
 
 /** Same-window overlay: adding a popup window during DOWN would cancel the row's drag. */
@@ -116,6 +119,8 @@ fun ShortcutPopup(
     onLaunchItem: (LauncherApp, Rect) -> Unit = { item, bounds ->
         item.shortcut?.let { actions.launchShortcutAt?.invoke(it, bounds) ?: actions.launchShortcut(it) }
     },
+    /** Fork: shown as a back arrow in the header of a folder opened from another pop-up. */
+    onBack: (() -> Unit)? = null,
 ) = key(app.key, reveal) {
     val isFolder = app.folderId != null
     val isPrivateFolder = app.folderId == PrivateSpaceFolderId
@@ -224,7 +229,8 @@ fun ShortcutPopup(
         editingWidget = null
     }
     BackHandler {
-        if (editingWidget != null) finishEditing() else reveal.requestDismiss()
+        // Fork: a folder opened from another pop-up steps back to it instead of closing.
+        if (editingWidget != null) finishEditing() else onBack?.invoke() ?: reveal.requestDismiss()
     }
     val selectedLayout = editingWidget?.let { key -> drafts[key] ?: entries.firstOrNull { it.key == key }?.widget }
     var editingControlsHeight by remember { mutableStateOf(0.dp) }
@@ -259,8 +265,13 @@ fun ShortcutPopup(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LauncherIcon(LauncherSymbol.Outbound, Modifier.size(19.dp))
-            Spacer(Modifier.width(10.dp))
+            // Fork: a folder opened from another pop-up can step back to it.
+            if (onBack != null) Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack).testTag("folder_back"),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ms_arrow_back), stringResource(R.string.settings_back), Modifier.size(20.dp))
+            }
+            else LauncherIcon(LauncherSymbol.Outbound, Modifier.size(19.dp))
+            Spacer(Modifier.width(if (onBack != null) 4.dp else 10.dp))
             Text(app.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         }
