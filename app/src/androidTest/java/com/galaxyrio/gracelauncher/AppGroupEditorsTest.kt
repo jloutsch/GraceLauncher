@@ -15,6 +15,7 @@ import com.galaxyrio.gracelauncher.ui.home.WidgetScreen
 import com.galaxyrio.gracelauncher.ui.overlays.*
 import com.galaxyrio.gracelauncher.ui.theme.GraceLauncherTheme
 import org.junit.Assert.*
+import androidx.test.espresso.Espresso.pressBack
 import org.junit.Rule
 import org.junit.Test
 
@@ -186,6 +187,40 @@ class AppGroupEditorsTest {
             assertEquals(outerReveal.placedTop, folder.reveal.alignTop)
         }
         assertEquals(outerTop, compose.onNodeWithTag("folder_popup").fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
+    // Fork: a folder opened from a pop-up has a back arrow that steps back one pop-up at a time.
+    @Test fun aFolderOpenedFromAPopupGoesBackToThatPopup() {
+        val inner = LauncherFolder("inner", "Inner folder", listOf(member.key), FolderPlacement.AppList)
+        val outer = LauncherFolder("outer", "Outer folder", listOf(inner.key), FolderPlacement.AppList)
+        val state = LauncherUiState(apps = listOf(owner, member), folders = listOf(inner, outer), isLoadingApps = false,
+            popups = mapOf(owner.key to listOf(PopupItem(outer.key))))
+        var overlay by mutableStateOf<LauncherOverlay?>(LauncherOverlay.Folder(outer, Rect(24f, 300f, 64f, 340f),
+            ShortcutRevealState(animationsEnabled = false)))
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherOverlays(overlay, state, LauncherActions(), onChange = { overlay = it },
+                    onLaunchApp = {}, onToggleFavorite = {}, onRequestCalendar = {})
+            }
+        }
+        // A folder opened on its own has nothing to go back to.
+        compose.onNodeWithTag("folder_back").assertDoesNotExist()
+
+        compose.onNodeWithTag("folder_app:${inner.key}").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(inner.id, (overlay as LauncherOverlay.Folder).folder.id) }
+        compose.onNodeWithTag("folder_back").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(outer.id, (overlay as LauncherOverlay.Folder).folder.id) }
+        compose.onNodeWithTag("folder_back").assertDoesNotExist()
+
+        // The system back gesture takes the same step back.
+        compose.onNodeWithTag("folder_app:${inner.key}").performClick()
+        compose.waitForIdle()
+        pressBack()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(outer.id, (overlay as LauncherOverlay.Folder).folder.id) }
+        compose.onNodeWithTag("folder_app:${inner.key}").assertExists()
     }
 
     @Test fun popupFolderClickReplacesThePanelWithoutImmediatelyDismissingIt() {
