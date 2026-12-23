@@ -1,0 +1,235 @@
+# Merge each new upstream release into a sync-<tag> branch, have Claude reconcile it with the fork's features
+# (rules in .github/UPSTREAM_SYNC.md), build and test it, and open a pull request. Nothing is merged automatically.
+#
+# Needs one repository secret: ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`).
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: Upstream release sync
+
+on:
+  schedule:
+    # A fork can't subscribe to another repository's release events, so check every 6 hours.
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Upstream tag to sync (default: upstream's latest published release)"
+        required: false
+      force:
+        description: "Start again even if a sync-<tag> branch already exists (it is replaced)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: Galaxy-rio/GraceLauncher
+  BASE_BRANCH: master
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      previous: ${{ steps.find.outputs.previous }}
+      needed: ${{ steps.find.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          fetch-depth: 0
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$(gh api "repos/$UPSTREAM_REPO/releases/latest" --jq .tag_name)}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Upstream tags go under their own namespace so they never clash with the fork's tags.
+          git fetch --no-tags "https://github.com/$UPSTREAM_REPO" '+refs/tags/v*:refs/upstream-tags/v*'
+          git rev-parse --verify -q "refs/upstream-tags/$tag^{commit}" >/dev/null || { echo "::error::No upstream tag $tag"; exit 1; }
+
+          # The newest upstream release the fork already contains: the base for comparing what changed.
+          previous=""
+          for ref in $(git for-each-ref --sort=-v:refname --format='%(refname:lstrip=2)' refs/upstream-tags); do
+            if git merge-base --is-ancestor "refs/upstream-tags/$ref" HEAD; then previous="$ref"; break; fi
+          done
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+          if git merge-base --is-ancestor "refs/upstream-tags/$tag" HEAD; then
+            echo "$BASE_BRANCH already contains $tag."; echo "needed=false" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --heads origin "sync-$tag" >/dev/null && [ "$FORCE" != "true" ]; then
+            echo "sync-$tag already exists; its PR is under way. Run manually with force to start again."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Syncing $tag (fork has ${previous:-no upstream release})."; echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  sync:
+    needs: detect
+    if: needs.detect.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      TAG: ${{ needs.detect.outputs.tag }}
+      PREVIOUS: ${{ needs.detect.outputs.previous }}
+      BRANCH: sync-${{ needs.detect.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install the Android SDK packages the app builds with
+        run: |
+          set -euo pipefail
+          compile=$(sed -nE 's/^ *compileSdk *= *([0-9]+).*/\1/p' app/build.gradle.kts)
+          tools=$(sed -nE 's/^ *buildToolsVersion *= *"([^"]+)".*/\1/p' app/build.gradle.kts)
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$compile.0" "build-tools;$tools" "platform-tools" >/dev/null
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Merge the release tag
+        id: merge
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "https://github.com/$UPSTREAM_REPO" "+refs/tags/$TAG:refs/upstream-tags/$TAG"
+          [ -n "$PREVIOUS" ] && git fetch --no-tags "https://github.com/$UPSTREAM_REPO" "+refs/tags/$PREVIOUS:refs/upstream-tags/$PREVIOUS"
+          git checkout -B "$BRANCH"
+          if git merge --no-ff --no-commit "refs/upstream-tags/$TAG"; then
+            echo "conflicts=none" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
+            echo "conflicts=$(wc -l < "$RUNNER_TEMP/conflicts.txt")" >> "$GITHUB_OUTPUT"
+          fi
+          gh release view "$TAG" --repo "$UPSTREAM_REPO" --json body --jq .body > "$RUNNER_TEMP/release-notes.md" || true
+
+      - name: Reconcile with Claude
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          claude_args: |
+            --max-turns 400
+            --allowedTools "Bash,Read,Edit,Write,Glob,Grep,TodoWrite"
+          prompt: |
+            You are syncing the Grace Launcher fork with upstream release ${{ env.TAG }}.
+
+            The working tree is branch ${{ env.BRANCH }} with `git merge --no-commit` of upstream tag ${{ env.TAG }}
+            in progress (tags are under refs/upstream-tags/). The previous upstream release the fork contains is
+            "${{ env.PREVIOUS }}" (empty if none). Unmerged files, if any, are listed in ${{ runner.temp }}/conflicts.txt.
+            Upstream's release notes are in ${{ runner.temp }}/release-notes.md.
+
+            First read .github/UPSTREAM_SYNC.md and follow it exactly. In short: take the release as a whole; where
+            upstream now ships a feature the fork built itself, adopt upstream's version and re-apply only the fork's
+            behaviour that upstream lacks; convert old fork data once; keep the schema identical to upstream's.
+            Check for superseded fork features even if the merge had no conflicts.
+
+            Build with: bash ./gradlew --no-daemon :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug
+            Fix failures at their cause. Never skip, disable or weaken a test.
+
+            Do not commit, push, or change branches: leave the resolved merge staged (`git add -A`) and the workflow
+            will commit it. When done, write the PR description described in .github/UPSTREAM_SYNC.md to
+            ${{ runner.temp }}/sync-report.md, including anything you could not resolve.
+
+      - name: Check the result
+        id: check
+        if: always() && steps.claude.outcome == 'success'
+        run: |
+          set -uo pipefail
+          git add -A
+          unmerged=$(git diff --cached --name-only --diff-filter=U)
+          markers=$(git grep -lE '^(<<<<<<<|>>>>>>>)( |$)' -- . ':!*.md' || true)
+          if [ -n "$unmerged$markers" ]; then
+            echo "state=conflicted" >> "$GITHUB_OUTPUT"
+            printf '%s\n%s\n' "$unmerged" "$markers" | sort -u | sed '/^$/d' > "$RUNNER_TEMP/unresolved.txt"
+            exit 0
+          fi
+          if bash ./gradlew --no-daemon :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug > "$RUNNER_TEMP/build.log" 2>&1; then
+            echo "state=green" >> "$GITHUB_OUTPUT"
+          else
+            echo "state=red" >> "$GITHUB_OUTPUT"
+          fi
+          # Room regenerates the schema JSON during the build; commit what it wrote.
+          git add -A
+
+      - name: Commit, push and open the PR
+        if: always() && (steps.check.outputs.state == 'green' || steps.check.outputs.state == 'red')
+        env:
+          STATE: ${{ steps.check.outputs.state }}
+          CONFLICTS: ${{ steps.merge.outputs.conflicts }}
+        run: |
+          set -euo pipefail
+          # Claude is asked not to commit; if it did anyway, its commit already holds the merge.
+          if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+            git commit -q -m "Merge upstream $TAG" -m "Reconciled by the upstream release sync workflow; see the PR for details."
+          elif ! git diff --cached --quiet; then
+            git commit -q -m "Update generated files after merging upstream $TAG"
+          fi
+          git push --force-with-lease -u origin "$BRANCH"
+          report="$RUNNER_TEMP/sync-report.md"
+          [ -s "$report" ] || echo "Claude did not write a report; review the merge commit directly." > "$report"
+          {
+            echo "Merges upstream release [$TAG](https://github.com/$UPSTREAM_REPO/releases/tag/$TAG)" \
+                 "(previous: ${PREVIOUS:-none}). Merge conflicts: $CONFLICTS."
+            echo
+            if [ "$STATE" = red ]; then
+              echo "> [!WARNING]"
+              echo "> The build or unit tests fail after reconciling. Last lines of the log:"
+              echo
+              echo '```'; tail -n 40 "$RUNNER_TEMP/build.log"; echo '```'
+            else
+              echo "Unit tests, androidTest compilation and \`assembleDebug\` pass. Instrumented tests were not run."
+            fi
+            echo
+            cat "$report"
+            echo
+            echo "---"
+            echo "Opened by [the upstream release sync workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          } > "$RUNNER_TEMP/pr-body.md"
+          if gh pr view "$BRANCH" --json state --jq .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/pr-body.md"
+          else
+            draft=(); [ "$STATE" = red ] && draft=(--draft)
+            gh pr create --base "$BASE_BRANCH" --head "$BRANCH" --title "Sync upstream $TAG" \
+              --body-file "$RUNNER_TEMP/pr-body.md" "${draft[@]}"
+          fi
+
+      - name: Report a sync that could not be finished
+        if: failure() || steps.check.outputs.state == 'conflicted'
+        run: |
+          set -uo pipefail
+          {
+            echo "The upstream release sync for [$TAG](https://github.com/$UPSTREAM_REPO/releases/tag/$TAG) did not finish."
+            echo
+            if [ -s "$RUNNER_TEMP/unresolved.txt" ]; then
+              echo "Files still conflicted after reconciling:"; echo
+              # shellcheck disable=SC2016 # the backticks are Markdown, not a command
+              sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/unresolved.txt"; echo
+            fi
+            [ -s "$RUNNER_TEMP/sync-report.md" ] && { echo "Claude's notes:"; echo; cat "$RUNNER_TEMP/sync-report.md"; echo; }
+            echo "Run log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "Sync by hand following .github/UPSTREAM_SYNC.md, or re-run the workflow with **force**."
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "Upstream sync of $TAG needs attention" --body-file "$RUNNER_TEMP/issue.md"
