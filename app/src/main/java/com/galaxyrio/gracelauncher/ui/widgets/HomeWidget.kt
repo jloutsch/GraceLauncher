@@ -182,6 +182,8 @@ internal fun HomeWidget(
     editGesturesEnabled: Boolean = true,
     viewCache: WidgetViewCache? = null,
     previewOnly: Boolean = false,
+    /** Fork (#63): when the owner ends the drag (Back, leaving Grace), a widget still held lets go instead of swallowing the next touch. */
+    dragActive: Boolean = true,
 ) = WidgetLongPressConfiguration {
     val density = LocalDensity.current.density
     val slot = remember { Any() }
@@ -271,6 +273,7 @@ internal fun HomeWidget(
             },
         )
     }
+    LaunchedEffect(view, dragActive) { if (!dragActive) view?.cancelHeldDrag() }
     LaunchedEffect(view, size, editing, density, scale, creationFailed, previewOnly) {
         // A smaller settings preview must not change the provider's size for placed copies.
         if (previewOnly || size.width == 0 || size.height == 0 || creationFailed || widget.info == null) return@LaunchedEffect
