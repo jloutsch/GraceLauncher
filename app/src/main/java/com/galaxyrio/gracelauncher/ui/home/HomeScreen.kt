@@ -2,6 +2,8 @@ package com.galaxyrio.gracelauncher.ui.home
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -212,6 +214,10 @@ fun HomeScreen(
         selectedWidget = null
     }
     BackHandler(enabled = selectedWidget != null) { finishEditing() }
+    // Fork (#63): a drag whose end never arrives keeps Home unscrollable, with the alphabet and gestures off,
+    // until the app is killed. Back lets go of it, and so does leaving Grace (Home press, screen off, Recents).
+    BackHandler(enabled = reorder.draggingKey != null) { reorder.finish(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { reorder.finish(true) }
     LaunchedEffect(entries) {
         reorder.synchronize(entries.map { it.key })
         drafts.keys.toList().forEach { key ->
@@ -424,6 +430,7 @@ fun HomeScreen(
                             maxHeight = 1600,
                             onChange = { layout, save -> updateWidget(entry.key, layout, save) },
                             onResizing = { resizing = it }, onDragStart = { startDrag(entry.key) },
+                            dragging = reorder.draggingKey == entry.key,
                             onDrag = drag, onDragEnd = { cancelled ->
                                 reorder.finish(cancelled)
                                 if (!cancelled && !homeLayout.editingLocked) selectedWidget = entry.key

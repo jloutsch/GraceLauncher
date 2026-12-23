@@ -147,6 +147,8 @@ internal fun PopupWidgetItem(
     onResizing: (Boolean) -> Unit,
     horizontalInset: Dp = LauncherLayout.PopupIconInset,
     editable: Boolean = true,
+    /** Fork (#63): false once the owner has ended this widget's drag, so a still-held widget lets go too. */
+    dragging: Boolean = true,
 ) = WidgetLongPressConfiguration {
     val hosted = rememberHostedWidget(layout)
     val density = LocalDensity.current.density
@@ -185,7 +187,7 @@ internal fun PopupWidgetItem(
                     hapticsEnabled = haptics, onLongPress = {},
                     onDragStart = { _, _ -> currentStart() },
                     onDrag = { _, y -> currentDrag(y) }, onDragEnd = { currentEnd(it) },
-                    contentScale = layout.popupContentScale / 100f)
+                    contentScale = layout.popupContentScale / 100f, dragActive = dragging)
             }
             if (selected) {
                 // The native child is disabled while selected. Only this widget's

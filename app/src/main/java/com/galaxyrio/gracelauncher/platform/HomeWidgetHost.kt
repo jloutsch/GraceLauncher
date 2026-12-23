@@ -185,10 +185,17 @@ class HomeWidgetHostView(context: Context) : AppWidgetHostView(context) {
         return super.dispatchTouchEvent(event)
     }
 
-    override fun onDetachedFromWindow() {
+    /** Fork: end a long-press drag in progress as cancelled, while its callbacks are still set. */
+    internal fun cancelHeldDrag() {
         removeCallbacks(longPress)
-        if (held) onWidgetDragEnd?.invoke(true)
+        if (!held) return
         held = false
+        onWidgetDragEnd?.invoke(true)
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelHeldDrag()
         super.onDetachedFromWindow()
     }
 }
