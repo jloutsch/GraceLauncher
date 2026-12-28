@@ -379,6 +379,8 @@
     <string name="popup_notification_direct_reply">Direct reply</string>
     <string name="popup_notification_suggested_replies">Suggested replies</string>
     <string name="popup_notification_progress">Progress notifications</string>
+    <string name="popup_hide_during_dnd">Hide during Do Not Disturb</string>
+    <string name="popup_hide_during_dnd_summary">Apps allowed to interrupt Do Not Disturb still show</string>
     <string name="notification_wider_details">Wider notification details</string>
     <string name="notification_popups_heading">Pop-ups</string>
     <string name="notification_indicators">Notification indicators</string>
@@ -477,6 +479,8 @@
     <string name="settings_remember_screen_position">Remember screen position</string>
     <string name="settings_remember_screen_position_summary">Keep the last screen after unlocking or returning from an app. Turn off to return to the home screen.</string>
     <string name="settings_tablets_foldables">Tablets &amp; foldables</string>
+    <string name="settings_dual_column_home">Show apps in two columns on the home screen</string>
+    <string name="settings_right_screen">Right side of the screen</string>
     <string name="settings_lab">Lab</string>
     <string name="lab_accessibility">Accessibility</string>
     <string name="lab_prefer_non_accessibility">Avoid accessibility access when possible</string>
@@ -485,6 +489,8 @@
     <string name="lab_animation">Animation</string>
     <string name="lab_swipe_sensitivity">Swipe sensitivity</string>
     <string name="lab_swipe_sensitivity_summary" formatted="false">Higher values make home-screen swipes and swiping down to close search easier to trigger. 100% keeps the default distance and speed thresholds.</string>
+    <string name="lab_block_alphabet_back_swipe">Prevent back swipes on the A–Z list</string>
+    <string name="lab_block_alphabet_back_swipe_summary">With gesture navigation, swiping from the screen edge over the A–Z list scrolls the list instead of going back.</string>
     <string name="lab_double_tap_interval">Double-tap interval</string>
     <string name="lab_double_tap_interval_summary">Maximum time between taps on empty home-screen space. A longer interval makes double-tapping easier.</string>
     <string name="lab_milliseconds">%1$d ms</string>
@@ -1015,6 +1021,14 @@
     <string name="widget_screen_add_items">Add apps, shortcuts &amp; widgets</string>
     <string name="widget_screen_open">Open widget screen</string>
     <string name="app_stacks_title">App stacks</string>
+    <string name="app_stack_appearance">App stack</string>
+    <string name="app_stack_inherit_size">Use app list icon size</string>
+    <string name="app_stack_justify">Justify</string>
+    <string name="app_stack_show_full_width">Show full width</string>
+    <string name="app_stack_shade">Background color</string>
+    <string name="app_stack_follow_wallpaper">Follow wallpaper</string>
+    <string name="app_stack_show_dot">Show notification dot</string>
+    <string name="app_stack_gestures">Gestures in app stacks</string>
     <string name="app_stack_create">Create app stack</string>
     <string name="app_stack_edit">Edit app stack</string>
     <string name="app_stacks_empty">No app stacks yet</string>
@@ -1122,6 +1136,8 @@
     <string name="clock_show_date">Show date</string>
     <string name="clock_show_battery">Show battery</string>
     <string name="clock_battery_show_percentage">Show percentage</string>
+    <string name="clock_battery_status_colors">Use battery status colors</string>
+    <string name="clock_battery_status_colors_summary">Red when the battery is low, amber while battery saver is on</string>
     <string name="clock_battery_icon_android">Battery Android</string>
     <string name="clock_battery_icon_android_frame">Battery Android Frame</string>
     <string name="clock_battery_icon_bar">Battery Bar</string>
@@ -1370,4 +1386,94 @@
     <string name="popup_action_dismiss_notification">Dismiss this notification</string>
     <string name="popup_confirm_multiple_apps">Confirm before clearing notifications from multiple apps</string>
     <string name="backup_in_progress">Please wait…</string>
+
+    <!-- Home screen, app list and groups -->
+    <string name="settings_groups">Folders &amp; app stacks</string>
+    <string name="settings_profiles">Private space &amp; work profile</string>
+    <string name="desktop_edit_home_summary">Arrange apps, groups and widgets</string>
+    <string name="desktop_show_home_names">Show app names on the home screen</string>
+    <string name="desktop_folder_names_summary">Use the name visibility setting of the screen where the folder opens</string>
+    <string name="desktop_home_gestures">Home screen gestures</string>
+    <string name="desktop_home_and_status_bar">Home screen and status bar</string>
+    <string name="desktop_edit_list_summary">Reorder groups and manage Recently installed and Grace settings</string>
+    <string name="desktop_list_appearance">List layout and text</string>
+    <string name="desktop_list_appearance_summary">Icons, spacing and text on the home screen and in the app list</string>
+    <string name="desktop_alphabet_summary">Letters, indicator, position and touch area</string>
+    <string name="desktop_edit_widgets_summary">Add, remove and reorder widgets, apps and shortcuts</string>
+    <string name="desktop_widget_layout">Layout and gestures</string>
+    <string name="desktop_screen_rotation">Display and rotation</string>
+    <string name="desktop_page_behavior">Screen behavior</string>
+    <string name="desktop_page_behavior_summary">Screen rotation and returning to the last screen</string>
+    <string name="desktop_folder_summary">Group apps, shortcuts and widgets in a pop-up</string>
+    <string name="desktop_stack_summary">Show a row of app icons that expands in place</string>
+    <plurals name="desktop_stack_count">
+        <item quantity="one">%1$d app stack</item>
+        <item quantity="other">%1$d app stacks</item>
+    </plurals>
+    <string name="desktop_stack_layout">App stack layout</string>
+    <string name="desktop_stack_layout_summary">Icons, alignment, background and notification dots</string>
+    <string name="desktop_stack_gestures_summary">Choose what swiping left or right does</string>
+    <string name="desktop_hidden_without_search">Hidden apps stay in favorites, folders and pop-ups. They are excluded from the app list and search.</string>
+    <string name="desktop_hidden_by_group">Hidden by folder or stack</string>
+
+    <!-- At a glance and agenda panel -->
+    <string name="settings_glance">At a glance</string>
+    <string name="settings_agenda_panel">Agenda panel</string>
+    <string name="glance_show_on_home">Show At a glance on the home screen</string>
+    <string name="glance_appearance">At a glance appearance</string>
+    <string name="glance_presets">Presets &amp; layout</string>
+    <string name="glance_regions">Regions &amp; content</string>
+    <string name="glance_colors">Fonts &amp; colors</string>
+    <string name="glance_sources">Data &amp; actions</string>
+    <string name="glance_off">Off</string>
+    <string name="glance_connected">Connected</string>
+    <string name="glance_weather_connection">Check weather connection</string>
+    <string name="glance_unsaved_message">You have unsaved changes to At a glance.</string>
+    <string name="glance_layout_summary">Region order, spacing and rotation</string>
+    <string name="glance_fonts_by_region">Choose fonts by region</string>
+    <string name="glance_empty_region">No content selected</string>
+    <string name="glance_enable_weather_first">Turn on Weather in Related settings</string>
+    <string name="glance_enable_tasks_first">Turn on Tasks.org in Related settings</string>
+
+    <!-- Pop-up notifications -->
+    <string name="settings_popup_notifications">Which notifications to show</string>
+    <string name="settings_popup_notifications_summary">Silent and normal notifications, replies, progress and Do Not Disturb</string>
+    <string name="settings_popup_notifications_disabled">Enable app pop-ups to change these settings</string>
+
+    <!-- Appearance, search and gestures -->
+    <string name="settings_theme_wallpaper">Theme and wallpaper</string>
+    <string name="settings_icons_fonts">Icons and fonts</string>
+    <string name="settings_gestures_haptics">Gestures and haptics</string>
+
+    <string name="settings_wallpaper_effects_summary">Choose a wallpaper, add a tint or adjust blur</string>
+    <string name="settings_icon_designer_summary">Change the size, shape and colors of icons</string>
+    <string name="settings_manage_fonts">Manage fonts</string>
+    <string name="settings_font_colors_summary">Default text, theme colors and text on the wallpaper</string>
+    <string name="settings_media_appearance">Player appearance</string>
+    <string name="settings_media_appearance_summary">Layout, album art, playback controls and colors</string>
+    <string name="settings_search_appearance">Search appearance</string>
+    <string name="settings_search_scope">Search scope and matching</string>
+    <string name="settings_search_scope_summary">Suggestions, contacts, fuzzy matching, hidden apps and calculator</string>
+    <string name="settings_popup_appearance">Pop-up and notification appearance</string>
+    <string name="settings_popup_appearance_summary">Indicators, notification previews, fonts and colors</string>
+    <string name="settings_popup_swipe">Swipe to open a pop-up</string>
+    <string name="settings_popup_swipe_summary">Adjust the swipe distance and angle</string>
+    <string name="settings_dismiss_summary">Swipe resistance and distance for notifications and the media player</string>
+    <string name="settings_grace_button_appearance">Button appearance</string>
+    <string name="settings_home_gestures_enable">Enable home screen gestures</string>
+    <string name="settings_gesture_recognition">Gesture recognition</string>
+    <string name="settings_gesture_recognition_summary">Swipe sensitivity, double-tap interval and accidental touch protection</string>
+
+    <!-- Settings directory -->
+    <string name="settings_pages_layout">Screens and layout</string>
+    <string name="settings_desktop_components">Home screen components</string>
+    <string name="settings_global">Global settings</string>
+    <string name="settings_related">Related settings</string>
+    <string name="settings_glance_description">Clock, calendar, tasks, and weather</string>
+    <string name="settings_agenda_panel_description">Title, widgets, daily agenda, and hourly weather</string>
+    <string name="settings_popup_description">Notification display, shortcuts, and swipe actions</string>
+    <string name="settings_advanced_description">Accessibility, default launcher, and restart</string>
+    <string name="settings_grace_animation">Grace button animations</string>
+    <string name="settings_gesture_tuning">Gesture sensitivity and accidental touch protection</string>
+    <string name="settings_popup_tuning">Pop-up swipe distance and angle</string>
 </resources>

@@ -32,10 +32,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.AndroidView
 import com.galaxyrio.gracelauncher.data.NotificationIndicator
+import com.galaxyrio.gracelauncher.data.AppStackAppearance
 import com.galaxyrio.gracelauncher.data.ShortcutsFoldersSettings
 import com.galaxyrio.gracelauncher.ui.theme.rememberWallpaperBlurAvailable
 import kotlin.math.PI
@@ -51,33 +53,41 @@ internal class NotificationShadeBlur {
 }
 
 @Composable
-internal fun rememberNotificationShadeBlur(settings: ShortcutsFoldersSettings, visible: Boolean): NotificationShadeBlur? {
-    if (!visible || Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN || NotificationIndicator.Shade !in settings.notificationIndicators ||
-        !settings.indicatorStyle.blurShadeBackground || settings.indicatorStyle.shadeBlurRadius == 0 ||
-        !rememberWallpaperBlurAvailable()) return null
+internal fun rememberNotificationShadeBlur(settings: ShortcutsFoldersSettings, visible: Boolean,
+    stack: AppStackAppearance? = null): NotificationShadeBlur? {
+    val notificationBlur = NotificationIndicator.Shade in settings.notificationIndicators &&
+        settings.indicatorStyle.blurShadeBackground && settings.indicatorStyle.shadeBlurRadius > 0
+    val stackBlur = stack != null && stack.blurBackground && stack.blurRadius > 0
+    if (!visible || Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+        !(notificationBlur || stackBlur) || !rememberWallpaperBlurAvailable()) return null
     return remember { NotificationShadeBlur() }
 }
 
 @Composable
-internal fun NotificationShadeBlurSurface(scene: NotificationShadeBlur?, radius: Dp, modifier: Modifier) {
+internal fun NotificationShadeBlurSurface(scene: NotificationShadeBlur?, modifier: Modifier) {
     if (scene == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return
     val hasTargets by remember(scene) { derivedStateOf { scene.targets.isNotEmpty() } }
     if (!hasTargets) return
-    val radiusPx = with(LocalDensity.current) { radius.toPx().coerceIn(0f, 150f) }
     key(scene) {
-        AndroidView(factory = { ShadeBlurSurface(it, scene) }, modifier = modifier, update = { it.radius = radiusPx })
+        AndroidView(factory = { ShadeBlurSurface(it, scene) }, modifier = modifier)
     }
 }
 
 @Composable
-internal fun Modifier.notificationShadeBlur(shape: Shape? = null, mask: ImageBitmap? = null): Modifier {
+internal fun Modifier.notificationShadeBlur(shape: Shape? = null, mask: ImageBitmap? = null,
+    radius: Dp? = null): Modifier {
     val scene = LocalNotificationShadeBlur.current ?: return this
+    val style = LocalPopupGestureSettings.current.indicatorStyle
+    val activeRadius = radius ?: if (style.blurShadeBackground) style.shadeBlurRadius.dp else return this
+    if (activeRadius <= 0.dp) return this
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     // Replacing the artwork does not necessarily place the row again.
     val placement = remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val target = remember(scene, shape, mask, density, direction) {
-        ShadeBlurTarget(mask, placement) { size -> shape?.createOutline(size.toSize(), direction, density) }
+    val target = remember(shape, mask, density, direction, activeRadius) {
+        ShadeBlurTarget(mask, placement, with(density) { activeRadius.toPx().coerceIn(0f, 150f) }) { size ->
+            shape?.createOutline(size.toSize(), direction, density)
+        }
     }
     DisposableEffect(scene, target) {
         scene.targets.add(target)
@@ -94,7 +104,7 @@ internal fun Modifier.notificationShadeBlur(shape: Shape? = null, mask: ImageBit
 }
 
 internal class ShadeBlurTarget(private val mask: ImageBitmap?, private val placement: State<LayoutCoordinates?>,
-    private val outlineFor: (IntSize) -> Outline?) {
+    private val radius: Float, private val outlineFor: (IntSize) -> Outline?) {
     private var size = IntSize.Zero
     private var outline: Outline? = null
     private var silhouette: ShadeBlurMask? = null
@@ -108,7 +118,7 @@ internal class ShadeBlurTarget(private val mask: ImageBitmap?, private val place
     }
 
     @RequiresApi(37)
-    fun appendRegions(geometry: ShadeBlurGeometry, radius: Float, output: MutableList<BlurRegion>) {
+    fun appendRegions(geometry: ShadeBlurGeometry, output: MutableList<BlurRegion>) {
         val (_, localSize, bounds, clip) = geometry
         if (size != localSize) {
             size = localSize
@@ -227,14 +237,7 @@ internal data class ShadeBlurGeometry(val target: ShadeBlurTarget, val size: Int
 @RequiresApi(37)
 private class ShadeBlurSurface(context: Context, val scene: NotificationShadeBlur) : SurfaceView(context),
     SurfaceHolder.Callback, ViewTreeObserver.OnPreDrawListener {
-    var radius = 0f
-        set(value) {
-            if (field == value) return
-            field = value
-            invalidate()
-        }
-    private var lastRadius = -1f
-    private var lastGeometry = emptyList<ShadeBlurGeometry>()
+    private var lastGeometry: List<ShadeBlurGeometry>? = null
     private val location = IntArray(2)
 
     init {
@@ -257,12 +260,12 @@ private class ShadeBlurSurface(context: Context, val scene: NotificationShadeBlu
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
-    override fun surfaceDestroyed(holder: SurfaceHolder) { lastRadius = -1f }
+    override fun surfaceDestroyed(holder: SurfaceHolder) { lastGeometry = null }
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         val canvas = holder.lockCanvas() ?: return
         try { canvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR) }
         finally { holder.unlockCanvasAndPost(canvas) }
-        lastRadius = -1f
+        lastGeometry = null
         invalidate()
     }
 
@@ -271,10 +274,9 @@ private class ShadeBlurSurface(context: Context, val scene: NotificationShadeBlu
         getLocationInWindow(location)
         val viewport = Rect(0f, 0f, width.toFloat(), height.toFloat())
         val geometry = scene.targets.mapNotNull { it.geometry(location[0].toFloat(), location[1].toFloat(), viewport) }
-        if (geometry != lastGeometry || radius != lastRadius) {
-            setBlurRegions(buildList { for (item in geometry) item.target.appendRegions(item, radius, this) })
+        if (geometry != lastGeometry) {
+            setBlurRegions(buildList { for (item in geometry) item.target.appendRegions(item, this) })
             lastGeometry = geometry
-            lastRadius = radius
         }
         return true
     }

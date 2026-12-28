@@ -223,7 +223,7 @@ internal fun IconDesignerSettings(
     }
     LaunchedEffect(uiState.itemIcons.keys) { selection = selection.filter { it in uiState.itemIcons } }
     SettingsPreviewScaffold(uiState,
-        stringResource(if (onPositionAndSize != null) R.string.settings_grace_button else R.string.icon_designer_title),
+        stringResource(if (onPositionAndSize != null) R.string.settings_grace_button_appearance else R.string.icon_designer_title),
         "icon_designer", back, previewEnabled = page != DesignerPage.Data,
         actions = {
             if (page == DesignerPage.Data) {

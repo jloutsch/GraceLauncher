@@ -153,12 +153,15 @@ class PullProtectionInteractionTest {
         }
         advancedControl("home_pull_protection:SwipeDown").performClick()
         advancedControl("home_pull_protection:SwipeUp").performClick()
+        advancedControl("lab_block_alphabet_back_swipe").performClick()
         compose.runOnIdle {
             assertTrue(settings.protectSwipeUp); assertFalse(settings.protectSwipeDown)
+            assertTrue(settings.blockAlphabetBackSwipe)
             val restored = GraceButtonSettings.decode(settings.encode(), GraceButtonSettings.homeDefaults())
             assertEquals(settings, restored)
             val legacy = GraceButtonSettings.decode("{}", GraceButtonSettings.homeDefaults())
             assertFalse(legacy.protectSwipeUp); assertFalse(legacy.protectSwipeDown)
+            assertFalse(legacy.blockAlphabetBackSwipe)
             assertEquals(100, legacy.swipeSensitivity)
             assertFalse(GraceButtonSettings.decode("{}").protectSwipeUp)
         }

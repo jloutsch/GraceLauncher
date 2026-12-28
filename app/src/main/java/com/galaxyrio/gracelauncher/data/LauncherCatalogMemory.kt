@@ -27,8 +27,10 @@ internal object LauncherCatalogMemory {
     fun clear() { snapshot = null }
 
     fun publish(value: Snapshot) {
+        // A shortcut shown in the app list also appears in the saved shortcuts.
+        val seenKeys = HashSet<String>()
         snapshot = value.copy(entries = value.entries.filter {
-            !it.isPrivateSpace && it.shortcut?.isPrivateSpace != true
+            !it.isPrivateSpace && it.shortcut?.isPrivateSpace != true && seenKeys.add(it.key)
         })
     }
 }

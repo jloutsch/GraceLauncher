@@ -6,6 +6,10 @@ import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -19,13 +23,20 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.galaxyrio.gracelauncher.data.LauncherApp
+import com.galaxyrio.gracelauncher.data.LauncherAppOrder
+import com.galaxyrio.gracelauncher.data.LauncherSettings
+import com.galaxyrio.gracelauncher.data.ListAppearance
 import com.galaxyrio.gracelauncher.data.WallpaperTextMode
 import com.galaxyrio.gracelauncher.ui.LauncherScreen
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.ScheduleStatus
+import com.galaxyrio.gracelauncher.ui.components.desktopBottomInset
+import com.galaxyrio.gracelauncher.ui.drawer.AppDrawerScreen
+import com.galaxyrio.gracelauncher.ui.drawer.AppListModel
 import com.galaxyrio.gracelauncher.ui.theme.GraceLauncherTheme
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -37,12 +48,14 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DrawerAnchoringTest {
     @get:Rule val compose = createComposeRule()
+    private var bottomInsetPx = 0f
+    private val longGroupSize = 30
 
     // Normal groups fit above the middle anchor. M overflows a viewport, while
     // the three single-app tail groups are too short to reach the same anchor.
     private val apps = ('A'..'Z').flatMap { letter ->
         val count = when (letter) {
-            'M' -> 14
+            'M' -> longGroupSize
             in 'X'..'Z' -> 1
             else -> 2
         }
@@ -50,6 +63,33 @@ class DrawerAnchoringTest {
             val packageName = "test.anchor.${letter.lowercaseChar()}$index"
             LauncherApp(ComponentName(packageName, "$packageName.MainActivity"), "$letter app $index", null)
         }
+    }
+
+    @Test
+    fun wideDrawerPairsAppsUnderWholeWidthHeadingsAndPreservesTheSectionInASinglePane() {
+        val model = AppListModel(apps)
+        val twoColumns = mutableStateOf(true)
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                AppDrawerScreen(model, rememberLazyListState(), selectedLetter = null, topSpace = 24.dp,
+                    onLaunchApp = {}, onAppDetails = {}, onAppShortcuts = { _, _ -> },
+                    wideLayout = true, dualColumn = twoColumns.value)
+            }
+        }
+        val viewport = bounds(drawer())
+        val first = bounds(app('A'))
+        val second = bounds(app('A', 2))
+        assertEquals(viewport.width, bounds(section('A')).width, 1f)
+        assertEquals(viewport.left, first.left, 1f)
+        assertEquals(first.top, second.top, 1f)
+        assertEquals(first.right, second.left, 1f)
+        assertEquals(viewport.right, second.right, 1f)
+        drawer().performScrollToIndex(model.indexOfSection("D", dualColumn = true))
+        val anchor = bounds(section('D')).top
+        compose.runOnIdle { twoColumns.value = false }
+        assertEquals(anchor, bounds(section('D')).top, 1f)
+        assertEquals(viewport.width, bounds(app('D')).width, 1f)
+        assertTrue(bounds(app('D', 2)).top > bounds(app('D')).top)
     }
 
     @Test
@@ -104,8 +144,8 @@ class DrawerAnchoringTest {
             section('Z').assertIsDisplayed()
             app('Z').assertIsDisplayed()
             assertEquals(
-                "The final app should leave only the normal 24dp bottom inset",
-                24f * density(), viewport.bottom - bounds(app('Z')).bottom, 2f,
+                "The final app should leave 24dp above the system inset",
+                24f * density() + bottomInsetPx, viewport.bottom - bounds(app('Z')).bottom, 2f,
             )
             saveScreenshot("drawer-released-end.png")
         }
@@ -115,8 +155,7 @@ class DrawerAnchoringTest {
     fun scrollingTheCompleteListAwayAndBackRestoresTheInitialAnchor() {
         showDrawer()
         val firstHeader = bounds(section('A'))
-        val firstD = apps.first { it.section == "D" }
-        val dHeaderIndex = apps.indexOf(firstD) + ('D' - 'A')
+        val dHeaderIndex = AppListModel(apps).indexOfSection("D", dualColumn = bounds(app('A')).top == bounds(app('A', 2)).top)
         drawer().performScrollToIndex(dHeaderIndex)
         assertEquals(firstHeader.top, bounds(section('D')).top, 1f)
         app('C', 2).assertIsDisplayed()
@@ -179,22 +218,23 @@ class DrawerAnchoringTest {
     fun overflowingGroupKeepsItsAnchorAndRemainsPartOfTheCompleteScrollableList() {
         showDrawer()
         val firstHeader = bounds(section('A'))
+        val lastM = apps.filter { it.section == "M" }.maxWith(LauncherAppOrder)
+        val lastApp = drawerChild("app:${lastM.key}")
         withHeldLetter('M') { _, finish ->
             val heldHeader = bounds(section('M'))
             val heldApp = bounds(app('M'))
             assertEquals(firstHeader.top, heldHeader.top, 1f)
             section('L').assertIsNotDisplayed()
-            app('M', 14).assertIsNotDisplayed()
+            lastApp.assertIsNotDisplayed()
             finish(false)
             assertPositionUnchanged(heldHeader, bounds(section('M')), "Long M header after UP")
             assertPositionUnchanged(heldApp, bounds(app('M')), "Long M app after UP")
             section('L').assertIsDisplayed()
         }
-        val lastM = apps.last { it.section == "M" }
-        // One header for every letter up to and including this app's section.
-        val indexInFullList = apps.indexOf(lastM) + ('M' - 'A' + 1)
+        val dualColumn = bounds(app('M')).width < bounds(drawer()).width * 0.75f
+        val indexInFullList = AppListModel(apps).indexOfSection("N", dualColumn) - 1
         drawer().performScrollToIndex(indexInFullList)
-        app('M', 14).assertIsDisplayed()
+        lastApp.assertIsDisplayed()
         section('N').assertIsDisplayed()
         app('N').assertIsDisplayed()
     }
@@ -202,10 +242,14 @@ class DrawerAnchoringTest {
     private fun showDrawer(catalogue: List<LauncherApp> = apps) {
         compose.setContent {
             GraceLauncherTheme(dynamicColor = false) {
+                val inset = with(LocalDensity.current) { desktopBottomInset().toPx() }
+                SideEffect { bottomInsetPx = inset }
                 Box(Modifier.fillMaxSize().background(Color(0xFF152431))) {
                     LauncherScreen(
                         uiState = LauncherUiState(
                             apps = catalogue,
+                            // These fixtures end at Z and have no trailing utility section.
+                            settings = LauncherSettings(listAppearance = ListAppearance(showRecentlyInstalled = false)),
                             favoriteKeys = catalogue.take(2).mapTo(linkedSetOf(), LauncherApp::key),
                             isLoadingApps = false,
                             scheduleStatus = ScheduleStatus.Ready,

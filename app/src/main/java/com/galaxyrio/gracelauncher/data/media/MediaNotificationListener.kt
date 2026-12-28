@@ -94,6 +94,7 @@ class MediaNotificationListener : NotificationListenerService() {
             // muting the phone does not turn ordinary messages into silent channels.
             silent = ranking.importance in NotificationManager.IMPORTANCE_MIN..NotificationManager.IMPORTANCE_LOW,
             importance = ranking.importance,
+            blockedByDnd = !ranking.matchesInterruptionFilter(),
             smartActions = if (Build.VERSION.SDK_INT >= 29) ranking.smartActions else emptyList(),
             smartReplies = if (Build.VERSION.SDK_INT >= 29) ranking.smartReplies.map(CharSequence::toString) else emptyList(),
         )

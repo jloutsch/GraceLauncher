@@ -181,7 +181,7 @@ data class IconDesign(
         y = y.takeIf { it.isFinite() }?.coerceIn(-50f, 50f) ?: 0f,
         size = size.coerceIn(25, 200),
         rotation = rotation.takeIf { it.isFinite() }?.coerceIn(-180f, 180f) ?: 0f,
-        iconSize = iconSize.coerceIn(80, 150),
+        iconSize = iconSize.coerceIn(IconSizeRange),
         background = background?.normalized(), foreground = foreground?.normalized(),
         trayOpacity = trayOpacity.coerceIn(0, 100), trayShadow = trayShadow.normalized(),
     )
@@ -203,6 +203,7 @@ data class IconDesign(
     }
     companion object {
         const val DefaultPebbleRoundness = 85
+        val IconSizeRange = 40..150
         val CookieSides = listOf(4, 6, 7, 9, 12)
         fun defaults(themedIcons: Boolean = false) = IconDesign(
             background = IconColor.Theme, foreground = IconColor.Theme, themeIcons = themedIcons,

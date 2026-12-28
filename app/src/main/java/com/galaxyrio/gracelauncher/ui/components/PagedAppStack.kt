@@ -43,10 +43,11 @@ internal fun PagedAppStack(
     onLaunch: (LauncherApp, Rect) -> Unit, onDetails: (LauncherApp) -> Unit, onEdit: () -> Unit,
     modifier: Modifier, enabled: Boolean, gridManaged: Boolean,
     iconSize: Dp, onWallpaper: Boolean, gestures: AppRowGestures?,
+    style: AppStackAppearance = uiState.settings.listAppearance.appStack,
 ) {
     val inputEnabled = enabled && LocalLauncherInputEnabled.current
     val appearance = LocalLauncherAppearance.current
-    val displayedIconSize = iconSize * (appearance.iconSize / 100f)
+    val displayedIconSize = iconSize * (style.iconPercent(appearance.iconSize) / 100f)
     val symbolColor = if (onWallpaper) appearance.text else LocalContentColor.current
     val apps = uiState.popupItems(uiState.folderItem(stack), emptyList()).mapNotNull { entry ->
         if (entry.widget != null) null else uiState.findItem(entry.key)?.takeIf { it.folderId == null }
@@ -70,16 +71,18 @@ internal fun PagedAppStack(
         val columns = appStackColumns(maxWidth.value, displayedIconSize.value)
         val inset = AppStackInset.dp
         // Anchor the first icon's LEFT edge, rather than centering it in a wide cell.
-        val step = (maxWidth - inset * 2 - displayedIconSize) / (columns - 1)
+        val step = (maxWidth - inset * 2 - displayedIconSize) / (columns - 1).coerceAtLeast(1)
         val pages = apps.chunked(columns)
         val count = pages.size
         // Same wrap-around paging as widget stacks, so a swipe never falls through to the home pager.
         val pager = key(stack.id, count) { rememberPagerState(initialPage = widgetStackStartPage(count)) { widgetStackPageCount(count) } }
         val position = stringResource(R.string.app_stack_position, if (count == 0) 0 else pager.currentPage % count + 1, count)
         Column(Modifier.fillMaxWidth()) {
+            // Upstream's App stack appearance (background, opacity, blur) applies to paged stacks too.
+            val shape = RoundedCornerShape(appStackCornerRadius(displayedIconSize))
             Box(Modifier.fillMaxWidth().height(pagedAppStackHeight(displayedIconSize.value).dp)
-                .clip(RoundedCornerShape(appStackCornerRadius(displayedIconSize)))
-                .background(appStackBackground(onWallpaper))
+                .then(if (style.blurBackground) Modifier.notificationShadeBlur(shape, radius = style.blurRadius.dp) else Modifier)
+                .clip(shape).background(style.shadeColor().copy(alpha = style.shadeOpacity / 100f))
                 .then(if (gridManaged) Modifier else Modifier.combinedClickable(enabled = inputEnabled,
                     onClick = {}, onLongClick = onEdit, onDoubleClick = doubleTap))
                 .semantics {

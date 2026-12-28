@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -56,10 +56,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -90,15 +93,20 @@ import kotlinx.coroutines.withContext
 /** Fork: set on a page opened from settings search, so it can show the searched setting. */
 internal const val OpenedFromSearchKey = "opened_from_search"
 
-internal enum class SettingsPage {
-    Root, Productivity, Clock, ClockStyle, Calendar, CalendarSources, CalendarApp, Weather, WeatherApp, Themes, Advanced, Backup, Language, About, HiddenApps, Folders, FolderEditor,
-    Changelog, Licenses, AppLicense, IconPacks, IconDesigner, IconDesignerApp, PrivateSpace, PrivateSpaceEditor, Search, ShortcutSearch,
-    MediaPlayer, MediaPlayerApp, GraceButton, GraceAction, GraceApp, GraceShortcut, GraceFolder, Gestures, WorkProfile, WorkProfileEditor,
-    LabGraceButton, LabGesture, LabPopup, LabAccessibility, LabDismiss, Fonts, FontColors, FontShadow, ListAppearance, NotificationAppearance, Alphabet, ShortcutsFolders, AppStacks, WidgetStacks,
-    GraceButtonAppearance, GraceButtonPosition, AgendaAppearance, SearchAppearance, MediaPlayerAppearance,
-    WidgetScreen, WidgetScreenEditor, HomeScreen, Homepage, AppList, FeedScreen, StatusScreen, DigitalWellbeing, TabletsFoldables,
-    Wallpaper, WallpaperDesigner, Screens,
-    AppCategories, CategoryEditor, TasksOrg, TaskLists, ListPopupGestures, InsidePopupGestures,
+// These editors link out to other pages while retaining unsaved changes in their back stack entry.
+private val linkedDraftPages = setOf(SettingsPage.AgendaAppearance, SettingsPage.HiddenApps)
+
+private fun NavController.openSettingsPage(from: SettingsPage, target: SettingsPage) {
+    if (from !in linkedDraftPages) {
+        // A reciprocal link can reuse the previous screen. A longer detour back to an
+        // editor should also resume its draft instead of creating a second copy.
+        if (previousBackStackEntry?.destination?.route == target.name) {
+            popBackStack()
+            return
+        }
+        if (from != SettingsPage.Root && target in linkedDraftPages && popBackStack(target.name, inclusive = false)) return
+    }
+    navigate(target.name) { launchSingleTop = true }
 }
 
 /** The window's existing system-bar owner follows the active settings surface. */
@@ -185,8 +193,9 @@ fun LauncherSettingsScreen(
         modifier = modifier.fillMaxSize().testTag("settings_navigation").graphicsLayer {
             alpha = 1f - rootExit.value
             translationX = distance * direction * rootExit.value
-        }.background(if (currentEntry?.destination?.route in listOf(SettingsPage.ClockStyle.name, SettingsPage.IconDesigner.name,
-            SettingsPage.ListAppearance.name, SettingsPage.NotificationAppearance.name, SettingsPage.Alphabet.name, SettingsPage.GraceButtonAppearance.name, SettingsPage.GraceButtonPosition.name,
+        }.background(if (currentEntry?.destination?.route in listOf(SettingsPage.Glance.name, SettingsPage.GlancePresets.name, SettingsPage.GlanceColors.name,
+            SettingsPage.ClockStyle.name, SettingsPage.IconDesigner.name,
+            SettingsPage.ListAppearance.name, SettingsPage.AppStackAppearance.name, SettingsPage.NotificationAppearance.name, SettingsPage.Alphabet.name, SettingsPage.GraceButtonAppearance.name, SettingsPage.GraceButtonPosition.name,
             SettingsPage.MediaPlayerAppearance.name, SettingsPage.FontShadow.name))
             Color.Transparent else MaterialTheme.colorScheme.surfaceContainer),
         enterTransition = { settingsEnter(distance) },
@@ -217,7 +226,7 @@ fun LauncherSettingsScreen(
                 fun isCurrent() = navController.currentBackStackEntry === entry &&
                     entry.lifecycle.currentState == Lifecycle.State.RESUMED && !closing
                 val navigate: (SettingsPage) -> Unit = { destination ->
-                    if (isCurrent()) navController.navigate(destination.name) { launchSingleTop = true }
+                    if (isCurrent()) navController.openSettingsPage(page, destination)
                 }
                 val back: () -> Unit = {
                     if (isCurrent()) {
@@ -235,7 +244,7 @@ fun LauncherSettingsScreen(
                 if (!storage.canEdit) {
                     SettingsScaffold(stringResource(R.string.settings_title), "settings_storage_blocked", back) { }
                 } else when (page) {
-                    SettingsPage.Root -> SettingsHome(uiState.isDefaultHome, actions.requestDefaultHome,
+                    SettingsPage.Root -> SettingsHome(uiState.isDefaultHome, uiState.effectiveHiddenAppKeys.size, actions.requestDefaultHome,
                         onOpenHome = { if (isCurrent()) actions.openHome() }, onBack = back, navigate = navigate,
                         // Fork: a search result opens its parent pages too, so back walks up the path it showed.
                         navigateRoute = { route, row ->
@@ -247,33 +256,38 @@ fun LauncherSettingsScreen(
                                 }
                             }
                         })
-                    SettingsPage.Productivity -> ProductivitySettings(uiState, actions, back, navigate)
+                    SettingsPage.AppListSettings -> AppListSettings(back, navigate)
+                    SettingsPage.Groups -> GroupSettings(uiState, back, navigate)
+                    SettingsPage.Profiles -> ProfilesSettings(uiState, back, navigate)
+                    SettingsPage.Glance -> GlanceSettings(uiState, actions, back, navigate)
+                    SettingsPage.IconsFonts -> IconsFontsSettings(uiState, actions, back, navigate)
                     SettingsPage.AppCategories -> AppCategoriesSettings(uiState, actions, back, onEdit = { id ->
                         if (isCurrent()) navController.navigate("CategoryEditor/${Uri.encode(id)}") { launchSingleTop = true }
                     })
                     SettingsPage.CategoryEditor -> AppCategoryEditorSettings(entry.arguments?.getString("categoryId"), uiState, actions, back)
                     SettingsPage.DigitalWellbeing -> DigitalWellbeingSettingsScreen(uiState, actions, back)
-                    SettingsPage.TabletsFoldables -> SettingsPlaceholder(stringResource(R.string.settings_tablets_foldables), "tablets_foldables_settings", back)
-                    SettingsPage.HomeScreen -> HomeScreenSettings(uiState, actions, back) { navigate(SettingsPage.Homepage) }
+                    SettingsPage.TabletsFoldables -> TabletsFoldablesSettings(uiState, actions, back, navigate)
+                    SettingsPage.HomeScreen -> HomeScreenSettings(uiState, actions, back, navigate)
                     SettingsPage.Homepage -> com.galaxyrio.gracelauncher.ui.overlays.HomepageEditorScreen(
                         uiState, actions, actions.toggleFavorite, actions.reorderFavorites, onDone = back)
                     SettingsPage.AppList -> com.galaxyrio.gracelauncher.ui.overlays.AppListEditorScreen(uiState, actions, back)
                     SettingsPage.FeedScreen -> SettingsPlaceholder(stringResource(R.string.settings_feed_screen), "feed_screen_settings", back)
                     SettingsPage.StatusScreen -> SettingsPlaceholder(stringResource(R.string.settings_status_screen), "status_screen_settings", back)
                     SettingsPage.Clock -> ClockSettings(uiState, actions, back) { navigate(SettingsPage.ClockStyle) }
-                    SettingsPage.Search -> SearchSettingsScreen(uiState, actions, back) { navigate(SettingsPage.ShortcutSearch) }
+                    SettingsPage.Search -> SearchSettingsScreen(uiState, actions, back, navigate)
+                    SettingsPage.SearchScope -> SearchScopeSettings(uiState, actions, back)
                     SettingsPage.ShortcutSearch -> ShortcutSearchSettings(uiState, actions, back)
                     SettingsPage.ShortcutsFolders -> ShortcutsFoldersSettingsScreen(uiState, actions, back, navigate)
+                    SettingsPage.PopupNotifications -> PopupNotificationsSettings(uiState, actions, back)
                     SettingsPage.ListPopupGestures -> PopupGestureSettingsScreen(uiState, actions, back, PopupGestureScope.List)
                     SettingsPage.InsidePopupGestures -> PopupGestureSettingsScreen(uiState, actions, back, PopupGestureScope.InsidePopup)
-                    SettingsPage.WidgetScreen -> WidgetScreenSettingsPage(uiState, actions, back) { navigate(SettingsPage.WidgetScreenEditor) }
+                    SettingsPage.AppStackGestures -> PopupGestureSettingsScreen(uiState, actions, back, PopupGestureScope.AppStack)
+                    SettingsPage.WidgetScreen -> WidgetScreenSettingsPage(uiState, actions, back, navigate)
                     SettingsPage.WidgetScreenEditor -> com.galaxyrio.gracelauncher.ui.overlays.WidgetScreenEditor(uiState, actions, back)
-                    SettingsPage.MediaPlayer -> MediaPlayerSettings(uiState, actions, back,
-                        onChooseApp = { navigate(SettingsPage.MediaPlayerApp) },
-                        onAppearance = { navigate(SettingsPage.MediaPlayerAppearance) })
+                    SettingsPage.MediaPlayer -> MediaPlayerSettings(uiState, actions, back, navigate)
                     SettingsPage.MediaPlayerApp -> MediaPlayerAppSettings(uiState, actions, back)
                     SettingsPage.GraceButton, SettingsPage.Gestures -> GraceButtonSettingsScreen(uiState, actions, back,
-                        home = page == SettingsPage.Gestures, onAppearance = { navigate(SettingsPage.GraceButtonAppearance) }) { gesture ->
+                        home = page == SettingsPage.Gestures, navigate = navigate) { gesture ->
                         if (isCurrent()) navController.navigate("${SettingsPage.GraceAction.name}/${gesture.name}?home=${page == SettingsPage.Gestures}") { launchSingleTop = true }
                     }
                     SettingsPage.GraceAction -> {
@@ -335,25 +349,25 @@ fun LauncherSettingsScreen(
                                 }
                             })
                     }
-                    SettingsPage.Weather -> WeatherSettings(uiState, actions, back,
+                    SettingsPage.Weather -> WeatherSettings(uiState, actions, back, navigate = navigate,
                         onChooseApp = { navigate(SettingsPage.WeatherApp) })
                     SettingsPage.WeatherApp -> WeatherAppSettings(uiState, actions, back)
-                    SettingsPage.Themes -> ThemeSettings(uiState, actions, back,
-                        onClockStyle = { navigate(SettingsPage.ClockStyle) }, onIconPacks = { navigate(SettingsPage.IconPacks) },
-                        onFonts = { navigate(SettingsPage.Fonts) }, onListAppearance = { navigate(SettingsPage.ListAppearance) },
-                        onNotificationAppearance = { navigate(SettingsPage.NotificationAppearance) },
-                        onWallpaper = { navigate(SettingsPage.Wallpaper) },
-                        onAlphabet = { navigate(SettingsPage.Alphabet) }, onGraceButton = { navigate(SettingsPage.GraceButtonAppearance) },
-                        onAgenda = { navigate(SettingsPage.AgendaAppearance) }, onSearch = { navigate(SettingsPage.SearchAppearance) },
-                        onMediaPlayer = { navigate(SettingsPage.MediaPlayerAppearance) })
+                    SettingsPage.Themes -> ThemeSettings(uiState, actions, back, navigate)
                     SettingsPage.GraceButtonAppearance -> IconDesignerSettings(uiState, actions, GraceButtonIcon.key, back,
                         onChooseApp = {}, onSelectApp = {}, onPositionAndSize = { navigate(SettingsPage.GraceButtonPosition) })
                     SettingsPage.GraceButtonPosition -> GraceButtonPositionSettings(uiState, actions, back)
-                    SettingsPage.AgendaAppearance -> AgendaAppearanceSettings(uiState, actions, back)
-                    SettingsPage.SearchAppearance -> SettingsPlaceholder(stringResource(R.string.settings_search), "search_appearance", back)
+                    SettingsPage.AgendaAppearance -> AgendaAppearanceSettings(uiState, actions, back, navigate)
+                    SettingsPage.SearchAppearance -> SettingsPlaceholder(stringResource(R.string.settings_search_appearance), "search_appearance", back)
                     SettingsPage.MediaPlayerAppearance -> MediaPlayerAppearanceSettings(uiState, actions, back)
-                    SettingsPage.ClockStyle -> ClockStyleSettings(uiState, actions, back,
-                        expandAllGroups = entry.savedStateHandle.get<Boolean>(OpenedFromSearchKey) == true) { navigate(SettingsPage.Fonts) }
+                    SettingsPage.ClockStyle, SettingsPage.GlancePresets, SettingsPage.GlanceColors -> {
+                        val mode = when (page) {
+                            SettingsPage.GlancePresets -> ClockEditorPage.Presets
+                            SettingsPage.GlanceColors -> ClockEditorPage.Color
+                            else -> ClockEditorPage.Style
+                        }
+                        ClockStyleSettings(uiState, actions, back, initialPage = mode, onManageFonts = { navigate(SettingsPage.Fonts) },
+                            expandAllGroups = entry.savedStateHandle.get<Boolean>(OpenedFromSearchKey) == true)
+                    }
                     SettingsPage.Fonts -> FontSettings(uiState, actions, back,
                         onFontColors = { navigate(SettingsPage.FontColors) }, onFontShadow = { navigate(SettingsPage.FontShadow) })
                     SettingsPage.FontColors -> FontColorSettings(uiState, actions, back)
@@ -364,6 +378,7 @@ fun LauncherSettingsScreen(
                     SettingsPage.WallpaperDesigner -> SettingsPlaceholder(stringResource(R.string.settings_wallpaper_designer),
                         "wallpaper_designer", back)
                     SettingsPage.ListAppearance -> ListAppearanceSettings(uiState, actions, back) { navigate(SettingsPage.Fonts) }
+                    SettingsPage.AppStackAppearance -> AppStackAppearanceSettings(uiState, actions, back)
                     SettingsPage.NotificationAppearance -> NotificationAppearanceSettings(uiState, actions, back,
                         onAppList = { navigate(SettingsPage.ListAppearance) }, onManageFonts = { navigate(SettingsPage.Fonts) })
                     SettingsPage.Alphabet -> AlphabetSettings(uiState, actions, back) { navigate(SettingsPage.Fonts) }
@@ -389,11 +404,11 @@ fun LauncherSettingsScreen(
                         onCalendars = { navigate(SettingsPage.CalendarSources) },
                         onCalendarApp = { navigate(SettingsPage.CalendarApp) },
                         onTasks = { navigate(SettingsPage.TasksOrg) },
-                        onAppearance = { navigate(SettingsPage.ClockStyle) })
+                        navigate = navigate)
                     SettingsPage.CalendarSources -> CalendarSourcesSettings(uiState, actions, back)
                     SettingsPage.CalendarApp -> CalendarAppSettings(uiState, actions, back)
                     SettingsPage.TasksOrg -> TasksSettings(uiState, actions, back,
-                        onLists = { navigate(SettingsPage.TaskLists) }, onAppearance = { navigate(SettingsPage.ClockStyle) })
+                        onLists = { navigate(SettingsPage.TaskLists) }, navigate = navigate)
                     SettingsPage.TaskLists -> TasksListsSettings(uiState, actions, back)
                     SettingsPage.Advanced -> AdvancedSettings(back, navigate,
                         onChooseDefaultHome = { if (isCurrent()) actions.requestDefaultHome() })
@@ -406,7 +421,7 @@ fun LauncherSettingsScreen(
                     SettingsPage.LabAccessibility -> LabAccessibilitySettings(uiState, actions, back)
                     SettingsPage.LabDismiss -> LabDismissSettings(uiState, actions, back)
                     SettingsPage.About -> AboutSettings(back, navigate)
-                    SettingsPage.HiddenApps -> HiddenAppsSettings(uiState, actions, back)
+                    SettingsPage.HiddenApps -> HiddenAppsSettings(uiState, actions, back, navigate)
                     SettingsPage.PrivateSpace -> ProfileSettingsScreen(uiState, actions, back) { navigate(SettingsPage.PrivateSpaceEditor) }
                     SettingsPage.WorkProfile -> ProfileSettingsScreen(uiState, actions, back, work = true) { navigate(SettingsPage.WorkProfileEditor) }
                     SettingsPage.WorkProfileEditor -> ProfileEditorSettings(uiState, actions, back, work = true, onEditIcon = { app ->
@@ -453,6 +468,7 @@ fun LauncherSettingsScreen(
 @Composable
 private fun SettingsHome(
     isDefaultHome: Boolean?,
+    hiddenAppCount: Int,
     onSetDefaultHome: () -> Unit,
     onOpenHome: () -> Unit,
     onBack: () -> Unit,
@@ -461,16 +477,7 @@ private fun SettingsHome(
 ) {
     val showDefaultHomeBanner = isDefaultHome == false
     val languageTag by rememberAppLanguage()
-    val categories = buildList {
-        add(SettingsPage.Productivity to LauncherSymbol.Star)
-        add(SettingsPage.Themes to LauncherSymbol.Palette)
-        add(SettingsPage.Advanced to LauncherSymbol.Settings)
-        add(SettingsPage.Backup to LauncherSymbol.Cloud)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add(SettingsPage.Language to LauncherSymbol.Language)
-        }
-        add(SettingsPage.About to LauncherSymbol.Info)
-    }
+    val sections = remember { settingsDirectory(showLanguage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) }
     // Fork: settings search (#36). Labels resolve per configuration so results follow the app language.
     val searchState = rememberTextFieldState()
     val query = searchState.text.toString()
@@ -507,41 +514,31 @@ private fun SettingsHome(
                 }
                 return@SettingsList
             }
-            item(key = "settings_intro") { Spacer(Modifier.height(if (showDefaultHomeBanner) 32.dp else 24.dp)) }
             if (showDefaultHomeBanner) {
+                item(key = "settings_intro") { Spacer(Modifier.height(32.dp)) }
                 item(key = "default_home_banner") { DefaultHomeBanner(onSetDefaultHome) }
-                item(key = "default_home_spacing") { Spacer(Modifier.height(32.dp)) }
             }
-            categories.forEachIndexed { index, (page, symbol) ->
-                item(key = page.name) {
-                    val title = when (page) {
-                        SettingsPage.Productivity -> R.string.settings_productivity
-                        SettingsPage.Themes -> R.string.settings_themes
-                        SettingsPage.Advanced -> R.string.settings_advanced
-                        SettingsPage.Backup -> R.string.settings_backup
-                        SettingsPage.Language -> R.string.settings_language
-                        else -> R.string.settings_about
+            sections.forEach { section ->
+                item(key = "section_${section.title}") { SettingsHeading(stringResource(section.title)) }
+                section.entries.forEachIndexed { index, entry ->
+                    val page = entry.page
+                    item(key = page.name) {
+                        val summary = when (page) {
+                            SettingsPage.Language -> appLanguageSummary(languageTag)
+                            SettingsPage.HiddenApps -> pluralStringResource(R.plurals.settings_hidden_count, hiddenAppCount, hiddenAppCount)
+                            else -> entry.summary?.let { stringResource(it) }
+                        }
+                        SettingsActionItem(
+                            stringResource(entry.title), summary, index, section.entries.size,
+                            tag = "settings_category_${page.name.lowercase()}",
+                            leading = {
+                                if (page == SettingsPage.GraceButton) {
+                                    Icon(painterResource(R.drawable.ic_grace_solid), contentDescription = null,
+                                        modifier = Modifier.size(24.dp).graphicsLayer { scaleX = 5f / 3f; scaleY = 5f / 3f })
+                                } else LauncherIcon(entry.icon)
+                            },
+                        ) { navigate(page) }
                     }
-                    val summary = when (page) {
-                        SettingsPage.Productivity -> stringResource(R.string.settings_productivity_summary)
-                        SettingsPage.Themes -> stringResource(R.string.settings_themes_summary)
-                        SettingsPage.Advanced -> stringResource(R.string.settings_advanced_summary)
-                        SettingsPage.Backup -> stringResource(R.string.settings_backup_summary)
-                        SettingsPage.Language -> appLanguageSummary(languageTag)
-                        else -> stringResource(R.string.settings_about_summary)
-                    }
-                    SettingsActionItem(
-                        stringResource(title), summary, index, categories.size,
-                        tag = "settings_category_${page.name.lowercase()}",
-                        leading = {
-                            Box(
-                                Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                LauncherIcon(symbol, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        },
-                    ) { navigate(page) }
                 }
             }
             if (showDefaultHomeBanner) {

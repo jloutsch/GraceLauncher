@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.galaxyrio.gracelauncher.data.*
 import com.galaxyrio.gracelauncher.data.icons.GraceButtonIcon
+import com.galaxyrio.gracelauncher.data.icons.IconPackStatus
 import com.galaxyrio.gracelauncher.ui.LauncherViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -21,6 +22,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
 
 class LauncherReloadTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
@@ -40,6 +42,25 @@ class LauncherReloadTest {
         iconDisplay = IconDisplaySettings(style = IconDisplayStyle.Dot, dotSize = 16))
 
     @After fun cleanUp() { directory.deleteRecursively() }
+
+    @Test fun memoryPreviewKeepsOneRowPerShortcutKey() {
+        val app = app()
+        val shown = LauncherShortcut("first", app.packageName, "Link", null, component).asApp(app)
+        val popupOnly = LauncherShortcut("second", app.packageName, "Link", null, component).asApp(app)
+        val displayedApps = listOf(app, shown)
+        val savedShortcuts = listOf(shown.copy(label = "Older label"), popupOnly)
+        val snapshot = LauncherCatalogMemory.Snapshot(
+            key = "shortcut-preview", entryKeys = emptyMap(), repositoryRevision = 1, iconPackRevision = 1,
+            profiles = LauncherProfileSnapshot(emptyList(), complete = true), day = LocalDate.now(),
+            shortcutAccess = true, entries = displayedApps + savedShortcuts,
+            iconPackStatus = IconPackStatus.System, complete = true,
+        )
+
+        LauncherCatalogMemory.publish(snapshot)
+
+        val restored = requireNotNull(LauncherCatalogMemory.read(snapshot.key))
+        assertEquals(listOf(app, shown, popupOnly), restored.entries)
+    }
 
     @Test fun restartRestoresUniqueRowsWithAndWithoutPriorityKeys() = runBlocking {
         val app = app()

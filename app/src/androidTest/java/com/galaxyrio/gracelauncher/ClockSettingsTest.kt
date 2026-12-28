@@ -29,7 +29,7 @@ class ClockSettingsTest {
     private var retries = 0
     private var writes = 0
 
-    private fun showSettings(failed: Boolean = false) {
+    private fun showGlance(failed: Boolean = false) {
         state = state.copy(apps = listOf(clock, renamed, ownApp), appLoadFailed = failed)
         compose.setContent {
             GraceLauncherTheme(darkTheme = false, dynamicColor = false) {
@@ -39,9 +39,40 @@ class ClockSettingsTest {
                 ), onBack = {})
             }
         }
-        compose.onNodeWithTag("settings_category_productivity").performClick()
-        compose.onNodeWithTag("settings_clock").performScrollTo().performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_glance"))
+        compose.onNodeWithTag("settings_category_glance").performClick()
+        compose.onNodeWithTag("settings_glance").assertIsDisplayed()
+    }
+
+    private fun showSettings(failed: Boolean = false) {
+        showGlance(failed)
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_clock"))
+        compose.onNodeWithTag("settings_clock").performClick()
         compose.onNodeWithTag("settings_clock_page").assertIsDisplayed()
+    }
+
+    @Test fun hidingGlancePreservesItsSourcesAndRestoresTheHomePreview() {
+        showGlance()
+        compose.onNodeWithTag("glance_preview").assertIsDisplayed()
+        compose.onNodeWithTag("glance_enabled").assertIsOn().performClick().assertIsOff()
+        compose.onNodeWithTag("glance_preview").assertDoesNotExist()
+        compose.runOnIdle {
+            assertFalse(state.settings.homeLayout.clockCalendarEnabled)
+            assertTrue(state.settings.clockEnabled)
+            assertTrue(state.settings.calendarAgenda)
+        }
+        compose.onNodeWithTag("glance_enabled").performClick().assertIsOn()
+        compose.onNodeWithTag("glance_preview").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(state.settings.homeLayout.clockCalendarEnabled); assertEquals(2, writes) }
+    }
+
+    @Test fun clockToggleUpdatesThePreviewWithoutHidingTheCalendar() {
+        showSettings()
+        compose.onNodeWithTag("clock_enabled").performClick().assertIsOff()
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("glance_preview").assertIsDisplayed()
+        compose.onNodeWithTag("glance_preview_text", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("glance_preview_date", useUnmergedTree = true).assertExists()
     }
 
     @Test fun defaultsToSystemAndSavesAChoiceWithoutOpeningAnApp() {
@@ -51,7 +82,8 @@ class ClockSettingsTest {
         compose.onNodeWithTag("clock_app:${clock.key}").performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle { assertEquals(clock.key, state.settings.clockAppKey); assertEquals(1, writes) }
         compose.onNodeWithTag("settings_back").performClick()
-        compose.onNodeWithTag("settings_clock").performScrollTo().assertTextContains(clock.label).performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_clock"))
+        compose.onNodeWithTag("settings_clock").assertTextContains(clock.label).performClick()
         compose.onNodeWithTag("clock_default_app").performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle { assertNull(state.settings.clockAppKey) }
     }

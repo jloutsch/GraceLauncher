@@ -60,7 +60,7 @@ class SettingsDefaultHomeTest {
         banner.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
         banner.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
         val bounds = banner.fetchSemanticsNode().boundsInRoot
-        val category = compose.onNodeWithTag("settings_category_productivity").fetchSemanticsNode().boundsInRoot
+        val category = compose.onNodeWithTag("settings_category_homescreen").fetchSemanticsNode().boundsInRoot
         val density = context.resources.displayMetrics.density
         assertEquals(category.left, bounds.left, 1f)
         assertEquals(category.right, bounds.right, 1f)
@@ -81,14 +81,14 @@ class SettingsDefaultHomeTest {
         show(defaultHome = null)
         compose.onNodeWithTag("settings_default_home").assertDoesNotExist()
         compose.onNodeWithTag("settings_open_home").assertDoesNotExist()
-        val originalTop = compose.onNodeWithTag("settings_category_productivity").fetchSemanticsNode().boundsInRoot.top
+        val originalTop = compose.onNodeWithTag("settings_category_homescreen").fetchSemanticsNode().boundsInRoot.top
         compose.runOnIdle { state = state.copy(isDefaultHome = false, hasShortcutAccess = true) }
         compose.onNodeWithTag("settings_default_home").assertIsDisplayed()
-        assertTrue(compose.onNodeWithTag("settings_category_productivity").fetchSemanticsNode().boundsInRoot.top > originalTop)
+        assertTrue(compose.onNodeWithTag("settings_category_homescreen").fetchSemanticsNode().boundsInRoot.top > originalTop)
         compose.runOnIdle { state = state.copy(isDefaultHome = true, hasShortcutAccess = false) }
         compose.onNodeWithTag("settings_default_home").assertDoesNotExist()
         compose.onNodeWithTag("settings_open_home").assertDoesNotExist()
-        assertEquals(originalTop, compose.onNodeWithTag("settings_category_productivity").fetchSemanticsNode().boundsInRoot.top, 1f)
+        assertEquals(originalTop, compose.onNodeWithTag("settings_category_homescreen").fetchSemanticsNode().boundsInRoot.top, 1f)
         screenshot("default-home-already-default.png")
         compose.runOnIdle { state = state.copy(isDefaultHome = false) }
         compose.onNodeWithTag("settings_default_home").assertIsDisplayed()
@@ -96,7 +96,7 @@ class SettingsDefaultHomeTest {
 
     @Test fun bannerOnlyBelongsToSettingsRootAndStatusIsFreshWhenReturningFromSubpage() {
         show(defaultHome = false)
-        compose.onNodeWithTag("settings_category_productivity").performClick()
+        compose.onNodeWithTag("settings_category_homescreen").performClick()
         compose.onNodeWithTag("settings_default_home").assertDoesNotExist()
         compose.runOnIdle { state = state.copy(isDefaultHome = true) }
         compose.onNodeWithTag("settings_back").performClick()

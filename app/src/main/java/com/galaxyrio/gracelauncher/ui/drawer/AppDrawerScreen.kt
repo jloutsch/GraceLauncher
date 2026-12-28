@@ -6,8 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -18,8 +19,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -82,6 +85,8 @@ fun AppDrawerScreen(
     workExpanded: Boolean = false,
     onWorkProfileSettings: () -> Unit = {},
     folderNotificationPreviews: (LauncherApp) -> List<AppNotification> = notificationsFor,
+    wideLayout: Boolean = false,
+    dualColumn: Boolean = false,
 ) {
     val appearance = LocalLauncherAppearance.current
     val listAppearance = LocalListAppearance.current
@@ -89,7 +94,21 @@ fun AppDrawerScreen(
     val bottomInset = desktopBottomInset()
     val safeTop = with(density) { (stableStatusBarInset() + 12.dp)
         .coerceAtLeast(LauncherLayout.TopFadeHeight).roundToPx() }
-    val currentModel by rememberUpdatedState(model)
+    val rows = model.rows(dualColumn)
+    // LazyListState restores a row index across rotation. Keep the same leading
+    // app or heading even if it moves to the second cell of a differently packed row.
+    var previousDualColumn by rememberSaveable { mutableStateOf(dualColumn) }
+    if (previousDualColumn != dualColumn && rows.isNotEmpty()) {
+        val previousIndex = listState.firstVisibleItemIndex
+        val offset = listState.firstVisibleItemScrollOffset
+        val anchor = model.rows(previousDualColumn).getOrNull(previousIndex)?.first?.key
+        val target = rows.indexOfFirst { it.first.key == anchor || it.second?.key == anchor }
+        SideEffect {
+            previousDualColumn = dualColumn
+            if (anchor != null && target >= 0) listState.requestScrollToItem(target, offset)
+        }
+    }
+    val currentRows by rememberUpdatedState(rows)
     val currentPrivateLoading by rememberUpdatedState(privateLoading)
     var lastSelectedLetter by remember { mutableStateOf(selectedLetter) }
     SideEffect { if (selectedLetter != null) lastSelectedLetter = selectedLetter }
@@ -107,19 +126,22 @@ fun AppDrawerScreen(
         // Position this opening once, after its initial contents have been laid
         // out. Later package/icon refreshes must leave the user's scroll alone.
         snapshotFlow {
-            (workExpanded || !currentPrivateLoading || currentModel.items.any { it is DrawerItem.PrivateApp }) &&
-                listState.layoutInfo.totalItemsCount == currentModel.items.size &&
+            (workExpanded || !currentPrivateLoading || currentRows.any { it.first is DrawerItem.PrivateApp }) &&
+                listState.layoutInfo.totalItemsCount == currentRows.size &&
                 listState.layoutInfo.viewportEndOffset > listState.layoutInfo.viewportStartOffset
         }.first { it }
-        val expandedModel = currentModel
-        val index = expandedModel.items.indexOfFirst {
-            it is DrawerItem.Folder && it.section == FolderSection && it.folder.id == expandedId
+        val expandedRows = currentRows
+        val index = expandedRows.indexOfFirst {
+            val item = it.first
+            item is DrawerItem.Folder && item.section == FolderSection && item.folder.id == expandedId
         }
         if (index < 0) return@LaunchedEffect
         val viewport = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
-        val rowHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == expandedModel.items[index].key }?.size
+        val rowHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == expandedRows[index].first.key }?.size
             ?: with(density) { LauncherLayout.RowMinHeight.roundToPx() }
-        val blockSize = 1 + expandedModel.items.drop(index + 1).takeWhile { it.section == FolderSection && it !is DrawerItem.Folder }.size
+        val blockSize = 1 + expandedRows.drop(index + 1).takeWhile {
+            it.first.section == FolderSection && it.first !is DrawerItem.Folder
+        }.size
         val blockHeight = rowHeight * blockSize
         val desiredTop = (viewport - blockHeight - with(density) { (24.dp + bottomInset).roundToPx() }).coerceAtLeast(safeTop)
         // Short lists settle against the real bottom inset; tall lists start with
@@ -135,20 +157,32 @@ fun AppDrawerScreen(
         // may occupy this area after jumping to a later letter. The small, real
         // bottom inset lets LazyColumn naturally clamp sections near the end
         // without clipping scrolling rows above the navigation bar.
-        contentPadding = PaddingValues(start = listAppearance.horizontalPadding, end = listAppearance.appListEndPadding, top = topSpace, bottom = 24.dp + bottomInset),
+        contentPadding = PaddingValues(
+            start = if (wideLayout) 0.dp else listAppearance.horizontalPadding,
+            end = if (wideLayout) 0.dp else listAppearance.appListEndPadding,
+            top = topSpace,
+            bottom = 24.dp + bottomInset,
+        ),
         userScrollEnabled = selectedLetter == null,
     ) {
         items(
-            items = model.items,
-            key = DrawerItem::key,
-            contentType = { when (it) { is DrawerItem.Header -> "header"; is DrawerItem.App, is DrawerItem.PrivateApp -> "app"; is DrawerItem.Folder -> "folder"; DrawerItem.PrivateStatus, DrawerItem.WorkStatus -> "status" } },
-        ) { item ->
-            // Keep every item's key and measured height. Hiding a group must
+            items = rows,
+            key = { it.first.key },
+            contentType = { when (it.first) {
+                is DrawerItem.Header -> "header"
+                is DrawerItem.App, is DrawerItem.PrivateApp -> "app"
+                is DrawerItem.Folder -> "folder"
+                DrawerItem.PrivateStatus, DrawerItem.WorkStatus -> "status"
+            } },
+        ) { row ->
+            // Keep every row's key and measured height. Hiding a group must
             // not change scroll bounds or move the selected header on release.
-            Box(Modifier.retainItemSpace(selectedLetter == null || item.section == selectedLetter)
+            val section = row.first.section
+            DrawerCells(row, dualColumn, Modifier.retainItemSpace(selectedLetter == null || section == selectedLetter)
+                .then(if (row.first is DrawerItem.PrivateApp) Modifier.animateItem(fadeOutSpec = null) else Modifier)
                 .graphicsLayer {
-                    alpha = if (selectedLetter == null && item.section != lastSelectedLetter) releasedItemsAlpha.value else 1f
-                }) {
+                    alpha = if (selectedLetter == null && section != lastSelectedLetter) releasedItemsAlpha.value else 1f
+                }) { item ->
                 when (item) {
                     is DrawerItem.Header -> {
                         val category = model.categorySections[item.section]
@@ -158,7 +192,8 @@ fun AppDrawerScreen(
                                 GraceSection -> stringResource(R.string.app_name)
                                 else -> item.section
                             },
-                            modifier = Modifier.testTag("section:${item.section}"), icon = category?.icon,
+                            modifier = Modifier.testTag("section:${item.section}")
+                                .then(if (dualColumn) Modifier.fillMaxWidth() else Modifier), icon = category?.icon,
                         )
                     }
                     is DrawerItem.App -> LauncherAppRow(
@@ -189,7 +224,6 @@ fun AppDrawerScreen(
                         onSwipeRight = { if (privateAppsPublic) onAppShortcuts(item.app, it) },
                         gestures = if (privateAppsPublic) rowGestures else AppRowGestures(onLaunchAt = rowGestures.onLaunchAt, popupsEnabled = false),
                         highlighted = highlightedAppKey == item.app.key,
-                        modifier = Modifier.animateItem(fadeOutSpec = null),
                     )
                     DrawerItem.WorkStatus -> Column(Modifier.padding(start = LauncherLayout.ContentInset, bottom = 12.dp)) {
                         Text(stringResource(R.string.work_profile_no_apps), Modifier.padding(vertical = 12.dp), color = appearance.text,
@@ -207,6 +241,22 @@ fun AppDrawerScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DrawerCells(row: DrawerRow, dualColumn: Boolean, modifier: Modifier, content: @Composable (DrawerItem) -> Unit) {
+    if (!dualColumn || row.first is DrawerItem.Header) {
+        Box(modifier) { content(row.first) }
+        return
+    }
+    Row(modifier.fillMaxWidth()) {
+        Box(Modifier.weight(1f)) { content(row.first) }
+        // Reserve the right cell even at an odd section end. Both cells keep
+        // their own row inset, and the tallest determines the next row's origin.
+        Box(Modifier.weight(1f)) {
+            row.second?.let { item -> key(item.key) { content(item) } }
         }
     }
 }

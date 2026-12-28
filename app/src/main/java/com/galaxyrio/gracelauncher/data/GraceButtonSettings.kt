@@ -51,6 +51,8 @@ data class GraceButtonSettings(
     /** Home boundary pulls can require deliberate distance rather than fling velocity. */
     val protectSwipeUp: Boolean = false,
     val protectSwipeDown: Boolean = false,
+    /** Opts the A–Z list out of the system back swipe so scrubs at the screen edge don't go back. */
+    val blockAlphabetBackSwipe: Boolean = false,
     /** null follows the system double-tap timeout. */
     val doubleTapIntervalMs: Int? = null,
     val layout: GraceButtonLayout = GraceButtonLayout(),
@@ -98,6 +100,7 @@ data class GraceButtonSettings(
         put("swipeSensitivity", swipeSensitivity.coerceIn(50, 200))
         put("protectSwipeUp", protectSwipeUp)
         put("protectSwipeDown", protectSwipeDown)
+        put("blockAlphabetBackSwipe", blockAlphabetBackSwipe)
         put("doubleTapIntervalMs", doubleTapIntervalMs?.coerceIn(150, 700))
         val placement = layout.normalized()
         put("layout", JSONObject().put("alignment", placement.alignment.name)
@@ -129,6 +132,7 @@ data class GraceButtonSettings(
                 swipeSensitivity = data.optInt("swipeSensitivity", defaults.swipeSensitivity).coerceIn(50, 200),
                 protectSwipeUp = data.optBoolean("protectSwipeUp", defaults.protectSwipeUp),
                 protectSwipeDown = data.optBoolean("protectSwipeDown", defaults.protectSwipeDown),
+                blockAlphabetBackSwipe = data.optBoolean("blockAlphabetBackSwipe", defaults.blockAlphabetBackSwipe),
                 doubleTapIntervalMs = if (data.has("doubleTapIntervalMs") && !data.isNull("doubleTapIntervalMs"))
                     data.optInt("doubleTapIntervalMs", 300).coerceIn(150, 700) else defaults.doubleTapIntervalMs,
                 layout = if (layout == null) defaults.layout else GraceButtonLayout(

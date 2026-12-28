@@ -51,7 +51,7 @@ private fun TaskSortMode.label(): String = stringResource(when (this) {
 
 @Composable
 internal fun TasksSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
-    onLists: () -> Unit, onAppearance: () -> Unit) {
+    onLists: () -> Unit, navigate: (SettingsPage) -> Unit) {
     val preferences = uiState.settings.calendar.tasksOrg
     val state = uiState.tasks
     var sorting by rememberSaveable { mutableStateOf(false) }
@@ -63,8 +63,7 @@ internal fun TasksSettings(uiState: LauncherUiState, actions: LauncherActions, o
             sorting = false
         }, onDismiss = { sorting = false },
     )
-    SettingsScaffold(stringResource(R.string.tasks_org), "settings_tasks", onBack,
-        actions = { SettingsAppearanceAction(onAppearance) }) { padding ->
+    SettingsScaffold(stringResource(R.string.tasks_org), "settings_tasks", onBack) { padding ->
         SettingsList(padding) {
             item {
                 SettingsFeatureBanner(stringResource(R.string.tasks_enable), preferences.enabled, "tasks_enabled") { enabled ->
@@ -120,6 +119,8 @@ internal fun TasksSettings(uiState: LauncherUiState, actions: LauncherActions, o
                     }
                 }
             }
+            relatedSettings(navigate, SettingsPage.Glance to R.string.settings_glance,
+                SettingsPage.AgendaAppearance to R.string.settings_agenda_panel)
         }
     }
 }

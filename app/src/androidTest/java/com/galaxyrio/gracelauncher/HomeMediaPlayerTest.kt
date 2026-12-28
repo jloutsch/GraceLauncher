@@ -157,17 +157,40 @@ class HomeMediaPlayerTest {
                 ), onBack = {})
             }
         }
-        compose.onNodeWithTag("settings_category_productivity").performClick()
-        compose.onNodeWithTag("media_access").performScrollTo().performClick()
-        compose.onNodeWithTag("media_access_cancel").performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_mediaplayer"))
+        compose.onNodeWithTag("settings_category_mediaplayer").performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("media_access"))
+        compose.onNodeWithTag("media_access").performClick()
+        compose.onNodeWithText(context.getString(R.string.settings_cancel)).performClick()
         compose.runOnIdle { assertEquals(0, requests) }
-        compose.onNodeWithTag("settings_media_player").performScrollTo().performClick().assertIsOff()
-        compose.onNodeWithTag("media_access").assertDoesNotExist()
-        compose.onNodeWithTag("settings_media_player").performClick().assertIsOn()
-        compose.onNodeWithTag("media_access_continue").performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("media_enabled"))
+        compose.onNodeWithTag("media_enabled").performClick().assertIsOff()
+        compose.onNodeWithText(context.getString(R.string.media_open_settings)).assertDoesNotExist()
+        compose.onNodeWithTag("media_enabled").performClick()
+        compose.runOnIdle {
+            assertTrue(state.settings.mediaPlayer)
+            assertFalse(state.media.hasAccess)
+            assertEquals(0, requests)
+        }
+        compose.onNodeWithText(context.getString(R.string.media_open_settings)).performClick()
         compose.runOnIdle { assertEquals(1, requests); state = state.copy(media = MediaSnapshot(true)) }
         compose.onNodeWithTag("media_access").assertDoesNotExist()
         screenshot("media-player-setting.png")
+    }
+
+    @Test fun playerAppearanceKeepsTheSamePreviewForStyleAndColor() {
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherSettingsScreen(state, LauncherActions(), onBack = {}, initialPage = "MediaPlayer")
+            }
+        }
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_media_appearance"))
+        compose.onNodeWithTag("settings_media_appearance").performClick()
+        compose.onNodeWithTag("media_style_preview").assertIsDisplayed()
+        compose.onNodeWithTag("media_tab:Color").performClick()
+        compose.onNodeWithTag("media_style_preview").assertIsDisplayed()
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_media_player_page").assertIsDisplayed()
     }
 
     @Test fun bothSwipeDirectionsDismissWithoutPlaybackCommandsAndNewRevisionCanReturn() {

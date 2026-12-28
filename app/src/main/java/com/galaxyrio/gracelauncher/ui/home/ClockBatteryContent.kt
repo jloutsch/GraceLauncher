@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ internal fun ClockBatteryContent(
     iconColor: Color = color,
 ) {
     if (!config.showIcon && !config.showPercentage) return
+    val warning = if (config.statusColors) batteryWarningColor(battery) else null
     val description = stringResource(
         if (battery.isCharging) R.string.clock_battery_charging else R.string.clock_battery_level,
         battery.percent,
@@ -63,18 +65,28 @@ internal fun ClockBatteryContent(
                 val placeholder = Placeholder(1.15.em, 1.15.em, PlaceholderVerticalAlign.TextCenter)
                 if (config.showIcon) put("battery", InlineTextContent(placeholder) {
                     Icon(painterResource(clockBatteryIcon(config.iconStyle, battery.percent, battery.isCharging)),
-                        contentDescription = null, tint = iconColor,
+                        contentDescription = null, tint = warning ?: iconColor,
                         modifier = Modifier.fillMaxSize().textShadow(textStyle.shadow).testTag("clock_battery_icon"))
                 })
                 if (showBolt) put("charging", InlineTextContent(placeholder) {
-                    Icon(painterResource(R.drawable.ms_bolt), contentDescription = null, tint = iconColor,
+                    Icon(painterResource(R.drawable.ms_bolt), contentDescription = null, tint = warning ?: iconColor,
                         modifier = Modifier.fillMaxSize().textShadow(textStyle.shadow).testTag("clock_battery_bolt"))
                 })
             },
             style = textStyle.copy(textDirection = TextDirection.Ltr),
-            color = color,
+            color = warning ?: color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
+
+/** Like the status bar: red when the system reports low battery, amber while battery saver is on. */
+@Composable
+internal fun batteryWarningColor(battery: LauncherBatteryState): Color? = when {
+    battery.isLow && !battery.isCharging -> MaterialTheme.colorScheme.error
+    battery.isPowerSave -> BatterySaverColor
+    else -> null
+}
+
+private val BatterySaverColor = Color(0xFFFFB300)

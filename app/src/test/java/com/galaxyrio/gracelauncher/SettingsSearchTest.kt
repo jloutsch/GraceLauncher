@@ -15,7 +15,7 @@ class SettingsSearchTest {
     @Test fun aSettingRowIsFoundWithThePageThatHoldsIt() {
         val result = search("allow screen rotation").single()
         assertEquals(SettingsPage.Screens, result.page)
-        assertEquals(listOf("settings advanced", "settings screens"), result.path)
+        assertEquals(listOf("settings tablets foldables", "desktop page behavior"), result.path)
     }
 
     @Test fun aRowResultNamesTheRowToHighlightAndAPageResultNamesNone() {
@@ -27,14 +27,14 @@ class SettingsSearchTest {
     @Test fun aPageIsFoundWithThePathToItAndTheRouteThroughItsParents() {
         val result = search("tasks choose lists").single()
         assertEquals(SettingsPage.TaskLists, result.page)
-        assertEquals(listOf("settings productivity", "settings calendar agenda", "tasks org"), result.path)
-        assertEquals(listOf(SettingsPage.Productivity, SettingsPage.Calendar, SettingsPage.TasksOrg, SettingsPage.TaskLists), result.pages)
+        assertEquals(listOf("settings glance", "settings tasks"), result.path)
+        assertEquals(listOf(SettingsPage.Glance, SettingsPage.TasksOrg, SettingsPage.TaskLists), result.pages)
     }
 
     @Test fun aRowOnASubPageNamesTheSubPageInItsPath() {
         val result = search("weather hour show chart").single()
         assertEquals(SettingsPage.AgendaAppearance, result.page)
-        assertEquals(listOf("settings themes", "settings agenda", "agenda hourly weather"), result.path)
+        assertEquals(listOf("settings agenda panel", "agenda hourly weather"), result.path)
     }
 
     @Test fun workProfileDoesNotOfferPrivateSpaceOnlyRows() {

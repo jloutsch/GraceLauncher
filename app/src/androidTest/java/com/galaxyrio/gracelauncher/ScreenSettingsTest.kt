@@ -21,13 +21,13 @@ import org.junit.Test
 class ScreenSettingsTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun labGroupsIndependentScreenControlsInOnePage() {
+    @Test fun tabletsAndFoldablesGroupsScreenControlsInOnePage() {
         var state by mutableStateOf(LauncherUiState())
         compose.setContent {
             GraceLauncherTheme(dynamicColor = false) {
                 LauncherSettingsScreen(state, LauncherActions(updateSettings = { update ->
                     state = state.copy(settings = update(state.settings))
-                }), onBack = {}, initialPage = "Advanced")
+                }), onBack = {}, initialPage = "TabletsFoldables")
             }
         }
         compose.onNodeWithTag("allow_screen_rotation").assertDoesNotExist()

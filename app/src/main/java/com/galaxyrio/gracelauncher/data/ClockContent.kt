@@ -11,6 +11,8 @@ data class ClockBattery(
     val showIcon: Boolean = false,
     val showPercentage: Boolean = true,
     val iconStyle: ClockBatteryIconStyle = ClockBatteryIconStyle.Android,
+    /** Red when the battery is low, amber while battery saver is on. */
+    val statusColors: Boolean = false,
 ) {
     fun normalized(): ClockBattery = if (!showIcon && !showPercentage) copy(showPercentage = true) else this
 
@@ -18,6 +20,7 @@ data class ClockBattery(
         put("showIcon", value.showIcon)
         put("showPercentage", value.showPercentage)
         put("iconStyle", value.iconStyle.name)
+        put("statusColors", value.statusColors)
     } }
 
     companion object {
@@ -29,6 +32,7 @@ data class ClockBattery(
                 showPercentage = json.optBoolean("showPercentage", defaults.showPercentage),
                 iconStyle = ClockBatteryIconStyle.entries.firstOrNull { it.name == json.optString("iconStyle") }
                     ?: defaults.iconStyle,
+                statusColors = json.optBoolean("statusColors", defaults.statusColors),
             ).normalized()
         }
     }

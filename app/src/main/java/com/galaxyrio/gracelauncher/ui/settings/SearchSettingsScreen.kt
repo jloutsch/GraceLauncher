@@ -48,33 +48,15 @@ import com.galaxyrio.gracelauncher.ui.components.AppIcon
 import com.galaxyrio.gracelauncher.ui.components.LauncherIcon
 import com.galaxyrio.gracelauncher.ui.components.LauncherSymbol
 
-private const val SearchOptionCount = 8
+private const val SearchOptionCount = 4
+private const val SearchScopeOptionCount = 5
 
 @Composable
 internal fun SearchSettingsScreen(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
-    onShortcutSearch: () -> Unit) {
+    navigate: (SettingsPage) -> Unit) {
     val settings = uiState.settings.search
-    val context = LocalContext.current
-    val contacts = remember(context) { SearchContacts(context) }
-    var hasAccess by remember { mutableStateOf(contacts.hasAccess()) }
-    var permissionRequested by rememberSaveable { mutableStateOf(false) }
     var engineDialog by rememberSaveable { mutableStateOf<String?>(null) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, contacts) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) hasAccess = contacts.hasAccess() }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
     fun update(change: (SearchSettings) -> SearchSettings) = actions.updateSettings { it.copy(search = change(it.search)) }
-    fun permissionResult(granted: Boolean) {
-        hasAccess = granted
-        update { it.copy(contacts = granted) }
-        if (!granted) Toast.makeText(context, R.string.search_contacts_permission, Toast.LENGTH_LONG).show()
-    }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), ::permissionResult)
-    val systemSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        permissionResult(contacts.hasAccess())
-    }
     SettingsScaffold(stringResource(R.string.settings_search), "settings_search", onBack) { padding ->
         SettingsList(padding) {
             item {
@@ -83,52 +65,32 @@ internal fun SearchSettingsScreen(uiState: LauncherUiState, actions: LauncherAct
                 }
             }
             item {
-                SettingsToggleItem(stringResource(R.string.search_suggestions), stringResource(R.string.search_suggestions_summary),
-                    settings.suggestions, 0, SearchOptionCount, "search_suggestions", enabled = settings.enabled) { value -> update { it.copy(suggestions = value) } }
-            }
-            item {
-                SettingsToggleItem(stringResource(R.string.search_contacts), stringResource(R.string.search_contacts_summary),
-                    settings.contacts && hasAccess, 1, SearchOptionCount, "search_contacts", enabled = settings.enabled) { value ->
-                    if (!value || contacts.hasAccess()) update { it.copy(contacts = value) }
-                    else if (permissionRequested && (context as? Activity)?.let {
-                        ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.READ_CONTACTS)
-                    } == false) {
-                        systemSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-                    } else {
-                        permissionRequested = true
-                        permission.launch(Manifest.permission.READ_CONTACTS)
-                    }
-                }
+                SettingsActionItem(stringResource(R.string.settings_search_scope), stringResource(R.string.settings_search_scope_summary),
+                    0, SearchOptionCount, "search_scope", enabled = settings.enabled) { navigate(SettingsPage.SearchScope) }
             }
             item {
                 SettingsActionItem(stringResource(R.string.search_files), stringResource(R.string.settings_coming_soon),
-                    2, SearchOptionCount, "search_files", enabled = false, onClick = {})
-            }
-            item {
-                SettingsToggleItem(stringResource(R.string.search_fuzzy), stringResource(R.string.search_fuzzy_summary),
-                    settings.fuzzy, 3, SearchOptionCount, "search_fuzzy", enabled = settings.enabled) { value -> update { it.copy(fuzzy = value) } }
+                    1, SearchOptionCount, "search_files", enabled = false, onClick = {})
             }
             item {
                 val title = stringResource(R.string.search_internet_setting)
                 val engineLabel = if (settings.engine == SearchEngine.Custom && settings.customEngineName.isNotBlank()) {
                     settings.customEngineName
                 } else settings.engine.label()
-                SearchOptionWithSwitch(title, engineLabel, settings.internet, 4, "search_internet", settings.enabled,
+                SearchOptionWithSwitch(title, engineLabel, settings.internet, 2, "search_internet", settings.enabled,
                     onOpen = { engineDialog = "select" }, onToggle = { value -> update { it.copy(internet = value) } })
             }
             item {
-                SettingsToggleItem(stringResource(R.string.search_hidden_apps), stringResource(R.string.search_hidden_apps_summary),
-                    settings.hiddenApps, 5, SearchOptionCount, "search_hidden_apps", enabled = settings.enabled) { value -> update { it.copy(hiddenApps = value) } }
-            }
-            item {
                 SearchOptionWithSwitch(stringResource(R.string.search_shortcuts), stringResource(R.string.search_shortcuts_summary),
-                    settings.shortcuts, 6, "search_shortcuts", settings.enabled,
-                    onOpen = onShortcutSearch, onToggle = { value -> update { it.copy(shortcuts = value) } })
+                    settings.shortcuts, 3, "search_shortcuts", settings.enabled,
+                    onOpen = { navigate(SettingsPage.ShortcutSearch) }, onToggle = { value -> update { it.copy(shortcuts = value) } })
             }
+            item { Spacer(Modifier.height(16.dp)) }
             item {
-                SettingsToggleItem(stringResource(R.string.search_calculator), stringResource(R.string.search_calculator_summary),
-                    settings.calculator, 7, SearchOptionCount, "search_calculator", enabled = settings.enabled) { value -> update { it.copy(calculator = value) } }
+                SettingsActionItem(stringResource(R.string.settings_search_appearance), stringResource(R.string.settings_coming_soon),
+                    0, 1, "settings_search_appearance") { navigate(SettingsPage.SearchAppearance) }
             }
+            relatedSettings(navigate, SettingsPage.HiddenApps to R.string.settings_hide_apps)
         }
     }
     when (engineDialog) {
@@ -151,6 +113,74 @@ internal fun SearchSettingsScreen(uiState: LauncherUiState, actions: LauncherAct
             },
             onDismiss = { engineDialog = "select" },
         )
+    }
+}
+
+@Composable
+internal fun SearchScopeSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit) {
+    val settings = uiState.settings.search
+    val context = LocalContext.current
+    val contacts = remember(context) { SearchContacts(context) }
+    var hasAccess by remember(contacts) { mutableStateOf(contacts.hasAccess()) }
+    var permissionRequested by rememberSaveable { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, contacts) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) hasAccess = contacts.hasAccess() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    fun update(change: (SearchSettings) -> SearchSettings) = actions.updateSettings { it.copy(search = change(it.search)) }
+    fun permissionResult(granted: Boolean) {
+        hasAccess = granted
+        update { it.copy(contacts = granted) }
+        if (!granted) Toast.makeText(context, R.string.search_contacts_permission, Toast.LENGTH_LONG).show()
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), ::permissionResult)
+    val systemSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        permissionResult(contacts.hasAccess())
+    }
+    SettingsScaffold(stringResource(R.string.settings_search_scope), "settings_search_scope", onBack) { padding ->
+        SettingsList(padding) {
+            item { Spacer(Modifier.height(24.dp)) }
+            item {
+                SettingsToggleItem(stringResource(R.string.search_suggestions), stringResource(R.string.search_suggestions_summary),
+                    settings.suggestions, 0, SearchScopeOptionCount, "search_suggestions", enabled = settings.enabled) { value ->
+                    update { it.copy(suggestions = value) }
+                }
+            }
+            item {
+                SettingsToggleItem(stringResource(R.string.search_contacts), stringResource(R.string.search_contacts_summary),
+                    settings.contacts && hasAccess, 1, SearchScopeOptionCount, "search_contacts", enabled = settings.enabled) { value ->
+                    if (!value || contacts.hasAccess()) update { it.copy(contacts = value) }
+                    else if (permissionRequested && (context as? Activity)?.let {
+                        ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.READ_CONTACTS)
+                    } == false) {
+                        systemSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                    } else {
+                        permissionRequested = true
+                        permission.launch(Manifest.permission.READ_CONTACTS)
+                    }
+                }
+            }
+            item {
+                SettingsToggleItem(stringResource(R.string.search_fuzzy), stringResource(R.string.search_fuzzy_summary),
+                    settings.fuzzy, 2, SearchScopeOptionCount, "search_fuzzy", enabled = settings.enabled) { value ->
+                    update { it.copy(fuzzy = value) }
+                }
+            }
+            item {
+                SettingsToggleItem(stringResource(R.string.search_hidden_apps), stringResource(R.string.search_hidden_apps_summary),
+                    settings.hiddenApps, 3, SearchScopeOptionCount, "search_hidden_apps", enabled = settings.enabled) { value ->
+                    update { it.copy(hiddenApps = value) }
+                }
+            }
+            item {
+                SettingsToggleItem(stringResource(R.string.search_calculator), stringResource(R.string.search_calculator_summary),
+                    settings.calculator, 4, SearchScopeOptionCount, "search_calculator", enabled = settings.enabled) { value ->
+                    update { it.copy(calculator = value) }
+                }
+            }
+        }
     }
 }
 

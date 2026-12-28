@@ -27,7 +27,7 @@ import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.LocalPopupGestureSettings
 import com.galaxyrio.gracelauncher.ui.overlays.ShortcutPopup
 import com.galaxyrio.gracelauncher.ui.overlays.ShortcutRevealState
-import com.galaxyrio.gracelauncher.ui.settings.ShortcutsFoldersSettingsScreen
+import com.galaxyrio.gracelauncher.ui.settings.PopupNotificationsSettings
 import com.galaxyrio.gracelauncher.ui.theme.GraceLauncherTheme
 import java.io.File
 import org.junit.Assert.*
@@ -162,10 +162,13 @@ class NotificationPopupFeaturesTest {
         var state by mutableStateOf(LauncherUiState(settings = LauncherSettings(shortcutsFolders = settings)))
         compose.setContent {
             GraceLauncherTheme(darkTheme = false, dynamicColor = false, seedColor = Color(0xff88542c)) {
-                ShortcutsFoldersSettingsScreen(state, LauncherActions(updateSettings = { update -> state = state.copy(settings = update(state.settings)) }), {}, {})
+                PopupNotificationsSettings(state, LauncherActions(updateSettings = { update ->
+                    state = state.copy(settings = update(state.settings))
+                }), {})
             }
         }
-        compose.onNodeWithTag("popup_notification_progress").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("popup_notification_progress"))
+        compose.onNodeWithTag("popup_notification_progress").assertIsDisplayed()
         capture("06-notification-settings.png")
     }
 

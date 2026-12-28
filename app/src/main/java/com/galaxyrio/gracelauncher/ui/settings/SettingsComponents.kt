@@ -4,6 +4,7 @@ package com.galaxyrio.gracelauncher.ui.settings
 
 import com.galaxyrio.gracelauncher.ui.theme.WithoutFontShadow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,6 +62,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,9 +84,9 @@ internal val LocalSettingsBottomInset = staticCompositionLocalOf { 0.dp }
 private val LocalSettingsHeaderButtonSize = staticCompositionLocalOf { 48.dp }
 
 @Composable
-internal fun SettingsAppearanceAction(onClick: () -> Unit) {
+internal fun SettingsAppearanceAction(label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.testTag("settings_appearance")) {
-        Icon(painterResource(R.drawable.ms_palette), stringResource(R.string.settings_themes))
+        Icon(painterResource(R.drawable.ms_palette), label)
     }
 }
 
@@ -256,6 +259,38 @@ internal fun SettingsList(padding: PaddingValues, content: LazyListScope.() -> U
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         content = content,
     )
+}
+
+/** Shortcuts use the same destination and back stack as entries in the settings directory. */
+internal fun LazyListScope.relatedSettings(
+    navigate: (SettingsPage) -> Unit,
+    vararg links: Pair<SettingsPage, Int>,
+) {
+    if (links.isEmpty()) return
+    item("related_heading") { SettingsHeading(stringResource(R.string.settings_related)) }
+    item("related_settings") {
+        Surface(
+            modifier = Modifier.fillMaxWidth().testTag("related_settings"),
+            shape = ListItemDefaults.segmentedShapes(0, 1).shape,
+            color = MaterialTheme.colorScheme.surfaceBright,
+            contentColor = MaterialTheme.colorScheme.primary,
+        ) {
+            Column {
+                val enabled = LocalSettingsStorageState.current.canEdit
+                links.forEach { (page, title) ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().testTag("related_${page.name.lowercase()}")
+                            .clickable(enabled = enabled, role = Role.Button) { navigate(page) }
+                            .heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(stringResource(title), style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Normal)
+                    }
+                }
+            }
+        }
+    }
 }
 
 internal fun LazyListScope.animatedSettingsItem(key: String, content: @Composable () -> Unit) {

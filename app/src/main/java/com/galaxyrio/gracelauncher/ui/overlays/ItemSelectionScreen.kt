@@ -69,7 +69,7 @@ private data class SelectionEntry(val key: String, val label: String, val app: L
 
 @Composable
 private fun graceWidgetLabel(widget: GraceWidget): String = stringResource(when (widget) {
-    GraceWidget.ClockCalendar -> R.string.settings_clock_style
+    GraceWidget.ClockCalendar -> R.string.settings_glance
     GraceWidget.Media -> R.string.settings_media_player
     GraceWidget.Baseline -> R.string.grace_widget_baseline
 })

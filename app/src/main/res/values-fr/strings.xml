@@ -960,8 +960,15 @@
     <string name="calendar_open_events">Événements ouverts</string>
     <string name="calendar_app">Application agenda par défaut</string>
     <string name="calendar_system_default_app">Par défaut</string>
-    <string name="calendar_choose_app_description">Choisir l\'application utilisée pur ouvrir les événements de l\'agenda</string>
+    <string name="calendar_choose_app_description">Choisir l\'application utilisée pour ouvrir les événements de l\'agenda</string>
     <string name="calendar_date_tap">appui sur la date</string>
     <string name="calendar_date_tap_calendar">appuyer montre le calendrier</string>
     <string name="popup_action_dismiss_notification">Effacer cette notification</string>
+    <string name="tasks_show_overdue">Afficher en retard</string>
+    <plurals name="calendar_days_value">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="calendar_date_long_press_calendar">L\'appui prolongé ouvre le calendrier</string>
 </resources>

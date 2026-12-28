@@ -63,7 +63,7 @@ sealed interface LauncherOverlay {
     data class EditPopup(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
     /** Fork: [parent] is the pop-up this folder was opened from; its header's back arrow returns there. */
     data class Folder(val folder: LauncherFolder, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState(),
-        val parent: LauncherOverlay? = null) : LauncherOverlay
+        val fromAppList: Boolean = false, val parent: LauncherOverlay? = null) : LauncherOverlay
     data class FolderSettings(val folderId: String) : LauncherOverlay
     data class Categories(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
     data class CategoryApps(val name: String) : LauncherOverlay

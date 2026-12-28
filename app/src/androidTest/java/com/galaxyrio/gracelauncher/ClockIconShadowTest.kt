@@ -14,11 +14,16 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.galaxyrio.gracelauncher.data.ClockBattery
 import com.galaxyrio.gracelauncher.ui.home.ClockBatteryContent
 import com.galaxyrio.gracelauncher.ui.theme.LauncherBatteryState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,5 +47,26 @@ class ClockIconShadowTest {
             (0 until pixels.height).count { y -> pixels[x, y].let { it.red > 0.8f && it.green < 0.2f && it.blue < 0.2f } }
         }
         assertTrue("no shadow pixels around the battery icon", shadowPixels > 20)
+    }
+
+    @Test fun batteryStatusColorsFollowTheSetting() {
+        var config by mutableStateOf(ClockBattery(showIcon = true, statusColors = true))
+        compose.setContent {
+            Box(Modifier.background(Color.Black).padding(12.dp).testTag("battery")) {
+                ClockBatteryContent(LauncherBatteryState(40, isCharging = false, isPowerSave = true),
+                    config, TextStyle(fontSize = 40.sp), Color.White)
+            }
+        }
+        fun amberPixels() = compose.onNodeWithTag("battery").captureToImage().toPixelMap().let { pixels ->
+            (0 until pixels.width).sumOf { x ->
+                (0 until pixels.height).count { y -> pixels[x, y].let { it.red > 0.8f && it.blue < 0.2f } }
+            }
+        }
+        assertTrue("battery saver should tint the battery amber", amberPixels() > 20)
+        compose.runOnIdle { config = config.copy(statusColors = false) }
+        assertEquals("battery should keep the text color when status colors are off", 0, amberPixels())
+
+        assertFalse(ClockBattery.decode(config.json()).statusColors)
+        assertFalse(ClockBattery.decode(org.json.JSONObject()).statusColors)
     }
 }

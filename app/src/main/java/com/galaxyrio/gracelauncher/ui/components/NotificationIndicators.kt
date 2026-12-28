@@ -1,6 +1,8 @@
 package com.galaxyrio.gracelauncher.ui.components
 
+import android.graphics.Paint
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -8,7 +10,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -21,18 +22,17 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.AppStackInset
 import com.galaxyrio.gracelauncher.data.IconDisplaySettings
@@ -40,6 +40,7 @@ import com.galaxyrio.gracelauncher.data.IconDisplayStyle
 import com.galaxyrio.gracelauncher.data.IconShape
 import com.galaxyrio.gracelauncher.data.LauncherApp
 import com.galaxyrio.gracelauncher.data.NotificationIndicator
+import com.galaxyrio.gracelauncher.data.notifications.AppNotification
 import com.galaxyrio.gracelauncher.data.icons.ItemIconStore
 import com.galaxyrio.gracelauncher.data.icons.iconShapePath
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
@@ -75,27 +76,44 @@ private fun themeNotificationDotColor(): Color {
     } else if (mode.dark) MaterialTheme.colorScheme.tertiaryFixed else MaterialTheme.colorScheme.tertiaryFixedDim
 }
 
+internal fun List<AppNotification>.notificationBadgeCount(showCount: Boolean): Int = when {
+    isEmpty() -> 0
+    !showCount -> 1
+    else -> sumOf { it.badgeCount.coerceAtLeast(1).toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
 @Composable
-internal fun NotificationDot(app: LauncherApp, iconSize: Dp, count: Int, modifier: Modifier) {
+internal fun NotificationDot(app: LauncherApp, iconSize: Dp, count: Int, modifier: Modifier, showCount: Boolean) {
     val appColors = indicatorAppColors(app)
     val fill = appColors?.let { Color(it.first) } ?: themeNotificationDotColor()
     val badge = modifier.testTag("notification_dot:${app.key}")
-    if (!LocalPopupGestureSettings.current.indicatorStyle.showCount) {
+    if (!showCount) {
         val diameter = (iconSize * .228f).coerceAtLeast(3.dp)
         val inset = iconSize * .032f
         Box(badge.offset(x = -inset, y = inset).size(diameter).background(fill, CircleShape))
         return
     }
-    val height = (iconSize * .43f).coerceIn(16.dp, 24.dp)
-    val fontSize = with(LocalDensity.current) { (height * .66f).toSp() }
-    Box(badge.wrapContentSize(Alignment.TopEnd, unbounded = true)
-        .height(height).widthIn(min = height).background(fill, CircleShape)
-        .clearAndSetSemantics { }
-        .padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
-        Text(stringResource(if (count > 99) R.string.notification_badge_overflow else R.string.notification_badge_number, count.coerceAtMost(99)),
-            color = appColors?.let { Color(it.second) } ?: MaterialTheme.colorScheme.onTertiaryFixed,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = fontSize, lineHeight = fontSize,
-                letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+    val label = stringResource(if (count > 99) R.string.notification_badge_overflow else R.string.notification_badge_number,
+        count.coerceAtMost(99))
+    // Launcher3 BadgeRenderer sizes the pill and the platform's regular digits relative to the icon.
+    val height = iconSize * .38f
+    val width = height + iconSize * (.12f * (label.length - 1))
+    val textSizePx = with(LocalDensity.current) { (iconSize * .26f).toPx() }
+    val ink = appColors?.let { Color(it.second) } ?: MaterialTheme.colorScheme.onTertiaryFixed
+    val paint = remember(textSizePx, ink) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = textSizePx
+            color = ink.toArgb()
+        }
+    }
+    val digitHeight = remember(paint) { android.graphics.Rect().also { paint.getTextBounds("0", 0, 1, it) }.height() }
+    // DotRenderer anchors the center on the icon's 45-degree contour. A wider count grows on both sides.
+    val anchorInset = iconSize * .1464466f
+    Canvas(modifier.wrapContentSize(Alignment.TopEnd, unbounded = true)
+        .offset(x = width / 2 - anchorInset, y = anchorInset - height / 2)
+        .size(width, height).testTag("notification_dot:${app.key}").background(fill, CircleShape)) {
+        drawContext.canvas.nativeCanvas.drawText(label, size.width / 2, (size.height + digitHeight) / 2, paint)
     }
 }
 

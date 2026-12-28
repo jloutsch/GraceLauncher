@@ -1,9 +1,11 @@
 package com.galaxyrio.gracelauncher
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
@@ -23,6 +25,7 @@ class BackupSettingsScreenTest {
                 LauncherSettingsScreen(LauncherUiState(isDefaultHome = true), LauncherActions(), onBack = {})
             }
         }
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_backup"))
         compose.onNodeWithTag("settings_category_backup").performClick()
         compose.onNodeWithTag("backup_export").assertIsDisplayed()
         compose.onNodeWithTag("backup_restore").assertIsDisplayed()

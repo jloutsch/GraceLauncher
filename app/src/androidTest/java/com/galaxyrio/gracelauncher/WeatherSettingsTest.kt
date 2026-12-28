@@ -53,9 +53,9 @@ class WeatherSettingsTest {
         }
     }
 
-    @Test fun weatherIsOptionalAndAccessibleFromProductivity() {
+    @Test fun weatherIsOptionalAndAccessibleFromGlance() {
         showSettings(fullNavigation = true)
-        clickSetting("settings_category_productivity")
+        clickSetting("settings_category_glance")
         clickSetting("settings_weather")
         compose.onNodeWithTag("settings_weather_page").assertIsDisplayed()
         compose.onNodeWithTag("weather_enabled").assertIsOff()
@@ -68,6 +68,19 @@ class WeatherSettingsTest {
         compose.runOnIdle { assertEquals(1, accessRequests) }
         compose.onNodeWithTag("weather_enabled").performClick().assertIsOff()
         compose.runOnIdle { assertEquals("Disabling must not request access", 1, accessRequests) }
+    }
+
+    @Test fun glanceAndAgendaPanelLinkToTheSameWeatherPreferences() {
+        showSettings(LauncherUiState(itemRevision = 1), fullNavigation = true)
+        clickSetting("settings_category_glance")
+        clickSetting("settings_weather")
+        compose.onNodeWithTag("weather_enabled").performClick().assertIsOn()
+        clickSetting("related_agendaappearance")
+        compose.onNodeWithTag("agenda_appearance").assertIsDisplayed()
+        compose.onNodeWithTag("agenda_appearance_controls").performScrollToNode(hasTestTag("related_weather"))
+        compose.onNodeWithTag("related_weather").performClick()
+        compose.onNodeWithTag("weather_enabled").assertIsOn()
+        compose.runOnIdle { assertEquals(1, accessRequests) }
     }
 
     @Test fun missingBreezyExplainsRequirementAndOffersInstallation() {

@@ -186,7 +186,7 @@ internal fun LazyListScope.iconDesignerControls(
         item("icon_size") {
             DesignerSegment(sizeIndex, count, "icon_designer_display_size") {
                 Text(stringResource(R.string.icon_designer_icon_size_title))
-                DesignerSlider(stringResource(R.string.icon_designer_icon_size), design.iconSize.toFloat(), 100f, 80f..150f,
+                DesignerSlider(stringResource(R.string.icon_designer_icon_size), design.iconSize.toFloat(), 100f, IconDesign.IconSizeRange.sliderRange,
                     enabled, "icon_designer_icon_size") { onChange(design.copy(iconSize = it.roundToInt())) }
             }
         }
@@ -383,6 +383,8 @@ internal fun DesignerSegment(index: Int, count: Int, tag: String, content: @Comp
         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
         modifier = Modifier.testTag(tag), content = { Column(Modifier.padding(vertical = 8.dp), content = content) })
 }
+
+internal val IntRange.sliderRange get() = first.toFloat()..last.toFloat()
 
 @Composable
 internal fun DesignerSlider(label: String, value: Float, default: Float, range: ClosedFloatingPointRange<Float>,

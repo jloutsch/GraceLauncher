@@ -2,14 +2,12 @@
 
 package com.galaxyrio.gracelauncher.ui.settings
 
-import com.galaxyrio.gracelauncher.ui.theme.LocalFontShadowEnabled
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
@@ -21,7 +19,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,11 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -64,149 +59,13 @@ import com.galaxyrio.gracelauncher.ui.overlays.FolderPlacementDialog
 import com.galaxyrio.gracelauncher.ui.overlays.DeleteFolderDialog
 import com.galaxyrio.gracelauncher.ui.theme.withFontShadow
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherTypography
+import com.galaxyrio.gracelauncher.ui.theme.LocalFontShadowEnabled
 import com.galaxyrio.gracelauncher.ui.theme.SystemLauncherTypography
 import java.util.UUID
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ProductivitySettings(
-    uiState: LauncherUiState,
-    actions: LauncherActions,
-    onBack: () -> Unit,
-    navigate: (SettingsPage) -> Unit,
-) {
-    val settings = uiState.settings
-    SettingsScaffold(stringResource(R.string.settings_productivity), "settings_productivity", onBack) { padding ->
-        SettingsList(padding) {
-            item { SettingsHeading(stringResource(R.string.settings_instant_access)) }
-            item {
-                SettingsActionItem(
-                    stringResource(R.string.settings_clock), clockAppSummary(uiState),
-                    0, 7, "settings_clock",
-                    leading = { LauncherIcon(LauncherSymbol.Clock) },
-                ) { navigate(SettingsPage.Clock) }
-            }
-            item {
-                SettingsActionItem(
-                    stringResource(R.string.settings_calendar_agenda), stringResource(R.string.settings_calendar_agenda_summary),
-                    1, 7, "calendar_agenda",
-                    leading = { LauncherIcon(LauncherSymbol.Calendar) },
-                ) { navigate(SettingsPage.Calendar) }
-            }
-            item {
-                SettingsActionItem(
-                    stringResource(R.string.settings_weather),
-                    stringResource(if (settings.weatherEnabled) R.string.weather_settings_enabled_summary else R.string.weather_settings_disabled_summary),
-                    2, 7, "settings_weather",
-                    leading = { LauncherIcon(LauncherSymbol.Weather) },
-                ) { navigate(SettingsPage.Weather) }
-            }
-            item {
-                SettingsActionItem(
-                    stringResource(R.string.settings_media_player), stringResource(R.string.media_player_summary),
-                    3, 7, "settings_media_player",
-                    leading = { LauncherIcon(LauncherSymbol.Music) },
-                ) { navigate(SettingsPage.MediaPlayer) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_search), stringResource(R.string.search_settings_summary),
-                    4, 7, "settings_open_search", leading = { LauncherIcon(LauncherSymbol.Search) }) { navigate(SettingsPage.Search) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_grace_button), stringResource(R.string.settings_grace_button_summary),
-                    5, 7, "settings_grace_button", leading = {
-                        // Render the artwork at 20dp inside the 24dp slot,
-                        // leaving 2dp above and below the logo.
-                        Icon(painterResource(R.drawable.ic_grace_solid), contentDescription = null,
-                            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = 5f / 3f; scaleY = 5f / 3f })
-                    }) { navigate(SettingsPage.GraceButton) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.popups_title), stringResource(R.string.shortcuts_folders_title), 6, 7, "settings_shortcuts_folders",
-                    leading = { LauncherIcon(LauncherSymbol.Outbound) }) { navigate(SettingsPage.ShortcutsFolders) }
-            }
-            item { SettingsHeading(stringResource(R.string.settings_screens)) }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_home_screen), null, 0, 5, "settings_edit_homepage",
-                    leading = { LauncherIcon(LauncherSymbol.Home) }) { navigate(SettingsPage.HomeScreen) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_folder_app_list), null, 1, 5, "settings_app_list",
-                    leading = { LauncherIcon(LauncherSymbol.Apps) }) { navigate(SettingsPage.AppList) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.widget_screen_title), null, 2, 5, "settings_widget_screen",
-                    leading = { LauncherIcon(LauncherSymbol.Widgets) }) { navigate(SettingsPage.WidgetScreen) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_feed_screen), null, 3, 5, "settings_feed_screen",
-                    leading = { LauncherIcon(LauncherSymbol.Category) }) { navigate(SettingsPage.FeedScreen) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_status_screen), null, 4, 5, "settings_status_screen",
-                    leading = { LauncherIcon(LauncherSymbol.Notifications) }) { navigate(SettingsPage.StatusScreen) }
-            }
-            item { SettingsHeading(stringResource(R.string.settings_app_organization)) }
-            item {
-                SettingsActionItem(
-                    stringResource(R.string.settings_hide_apps), pluralStringResource(R.plurals.settings_hidden_count, uiState.effectiveHiddenAppKeys.size, uiState.effectiveHiddenAppKeys.size),
-                    0, 7, "settings_open_hidden_apps",
-                    leading = { LauncherIcon(LauncherSymbol.VisibilityOff) },
-                ) { navigate(SettingsPage.HiddenApps) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.app_categories_title), null, 1, 7, "settings_app_categories",
-                    leading = { LauncherIcon(LauncherSymbol.Category) }) { navigate(SettingsPage.AppCategories) }
-            }
-            item {
-                SettingsActionItem(
-                    stringResource(R.string.settings_folders), pluralStringResource(R.plurals.settings_folder_count, uiState.folders.count { !it.isAppStack && !it.isWidgetStack }, uiState.folders.count { !it.isAppStack && !it.isWidgetStack }),
-                    2, 7, "settings_open_folders",
-                    leading = { LauncherIcon(LauncherSymbol.Folder) },
-                ) { navigate(SettingsPage.Folders) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.app_stacks_title), null, 3, 7, "settings_app_stacks",
-                    leading = { LauncherIcon(LauncherSymbol.Steppers) }) { navigate(SettingsPage.AppStacks) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.widget_stacks_title), null, 4, 7, "settings_widget_stacks",
-                    leading = { LauncherIcon(LauncherSymbol.Widgets) }) { navigate(SettingsPage.WidgetStacks) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.work_profile_title), stringResource(R.string.work_profile_summary),
-                    5, 7, "settings_open_work_profile", leading = { LauncherIcon(LauncherSymbol.Work) }) { navigate(SettingsPage.WorkProfile) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.private_space_title), stringResource(R.string.private_space_summary),
-                    6, 7, "settings_open_private_space", leading = { LauncherIcon(LauncherSymbol.Lock) }) { navigate(SettingsPage.PrivateSpace) }
-            }
-            item { SettingsHeading(stringResource(R.string.settings_advanced)) }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_gestures), null, 0, 4, "settings_gestures",
-                    leading = { LauncherIcon(LauncherSymbol.Gesture) }) { navigate(SettingsPage.Gestures) }
-            }
-            item {
-                SettingsToggleItem(
-                    stringResource(R.string.settings_allow_haptics), stringResource(R.string.settings_allow_haptics_summary),
-                    settings.allowHapticFeedback, 1, 4, "allow_haptics",
-                    leading = { LauncherIcon(LauncherSymbol.Vibration) },
-                ) { value -> actions.updateSettings { current -> current.copy(allowHapticFeedback = value) } }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.digital_wellbeing), null, 2, 4, "settings_digital_wellbeing",
-                    leading = { LauncherIcon(LauncherSymbol.Hourglass) }) { navigate(SettingsPage.DigitalWellbeing) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_tablets_foldables), null, 3, 4, "settings_tablets_foldables",
-                    leading = { LauncherIcon(LauncherSymbol.SplitscreenLandscape) }) { navigate(SettingsPage.TabletsFoldables) }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun HiddenAppsSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit) {
+internal fun HiddenAppsSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit, navigate: (SettingsPage) -> Unit) {
     // Store edits, not a snapshot of a possibly still-loading manual hidden set.
     // Folder-derived keys are never copied into manual storage by the Save action.
     var selection by rememberSaveable { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -233,10 +92,24 @@ internal fun HiddenAppsSettings(uiState: LauncherUiState, actions: LauncherActio
             onSelect = { app -> if (app.key !in folderHidden) selection = selection + (app.key to (app.key !in selectedKeys)) },
             modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
             enabled = enabled, itemTagPrefix = "hidden_app",
-            lockedKeys = folderHidden, lockedLabel = stringResource(R.string.hidden_from_folder),
+            lockedKeys = folderHidden, lockedLabel = stringResource(R.string.desktop_hidden_by_group),
         ) {
             item {
-                Text(stringResource(R.string.settings_hide_apps_description), Modifier.padding(horizontal = 8.dp, vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val search = uiState.settings.search
+                val explanation = if (search.enabled && search.hiddenApps) R.string.settings_hide_apps_description
+                    else R.string.desktop_hidden_without_search
+                Text(stringResource(explanation), Modifier.padding(start = 8.dp, end = 8.dp, top = 20.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { navigate(SettingsPage.Search) },
+                        modifier = Modifier.testTag("hidden_apps_search_settings")) {
+                        Text(stringResource(R.string.settings_search))
+                    }
+                    TextButton(onClick = { navigate(SettingsPage.Groups) },
+                        modifier = Modifier.testTag("hidden_apps_groups_settings")) {
+                        Text(stringResource(R.string.settings_groups))
+                    }
+                }
             }
             item {
                 Text(pluralStringResource(R.plurals.settings_select_count, checkedKeys.size, checkedKeys.size),

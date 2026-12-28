@@ -23,9 +23,7 @@ import com.galaxyrio.gracelauncher.ui.LauncherScreen
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.*
-import com.galaxyrio.gracelauncher.ui.settings.AdvancedSettings
-import com.galaxyrio.gracelauncher.ui.settings.LabPopupSettings
-import com.galaxyrio.gracelauncher.ui.settings.SettingsPage
+import com.galaxyrio.gracelauncher.ui.settings.LauncherSettingsScreen
 import com.galaxyrio.gracelauncher.ui.theme.GraceLauncherTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -140,18 +138,16 @@ class PopupGestureSettingsTest {
     }
     @Test fun labNavigationSlidersAndIndependentResets() {
         var state by mutableStateOf(LauncherUiState())
-        var page by mutableStateOf(SettingsPage.Advanced)
         val actions = LauncherActions(updateSettings = { update ->
             state = state.copy(settings = update(state.settings))
         })
         compose.setContent {
             GraceLauncherTheme(dynamicColor = false) {
-                if (page == SettingsPage.LabPopup) {
-                    LabPopupSettings(state, actions, onBack = { page = SettingsPage.Advanced })
-                } else AdvancedSettings(onBack = {}, navigate = { page = it }, onChooseDefaultHome = {})
+                LauncherSettingsScreen(state, actions, onBack = {}, initialPage = "Advanced")
             }
         }
-        compose.onNodeWithTag("lab_open_popup").performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("related_labpopup"))
+        compose.onNodeWithTag("related_labpopup").performClick()
         compose.onNodeWithTag("lab_popup_distance").performSemanticsAction(SemanticsActions.SetProgress) { it(24f) }
         compose.onNodeWithTag("lab_popup_angle").performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
         compose.runOnIdle {

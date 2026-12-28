@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -119,7 +121,7 @@ class SettingsRefinementTest {
     @Test fun darkModeUsesAccessibleRadioRowsAndFontColorsOpenTheirOwnPage() {
         showSettings()
         clickSetting("settings_category_themes")
-        compose.onNodeWithText("Use wallpaper colors").assertExists()
+        setting("settings_dynamic_colors").assertTextContains(context.getString(R.string.settings_dynamic_colors_summary))
         compose.onAllNodes(hasText("Android 12", substring = true)).assertCountEquals(0)
         clickSetting("settings_theme_mode")
         assertRadioRows("theme_mode", listOf("System", "Light", "Dark"))
@@ -127,19 +129,26 @@ class SettingsRefinementTest {
         compose.onNodeWithTag("theme_mode:Dark").performClick()
         compose.runOnIdle { assertEquals(1, edits) }
         compose.onNodeWithTag("theme_mode:Dark").assertDoesNotExist()
+        compose.onNodeWithTag("settings_back").performClick()
+        clickSetting("settings_category_iconsfonts")
         clickSetting("settings_font")
+        compose.onNodeWithTag("font_manager_list").performScrollToNode(hasTestTag("font_colors"))
         compose.waitUntil(5_000) {
             compose.onAllNodes(hasTestTag("font_colors") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("font_colors").performClick()
-        compose.onNodeWithTag("font_color:default").assertIsDisplayed()
+        setting("font_color:default").assertIsDisplayed()
             .assertTextContains(context.getString(R.string.font_color_default))
-        compose.onNodeWithTag("font_color:theme").assertIsDisplayed()
+        setting("font_color:theme").assertIsDisplayed()
             .assertTextContains(context.getString(R.string.font_color_theme))
-        compose.onNodeWithTag("font_color:wallpaper").assertIsDisplayed()
+        setting("font_color:wallpaper").assertIsDisplayed()
             .assertTextContains(context.getString(R.string.font_color_wallpaper))
-        compose.onNodeWithTag("font_color_add").assertIsDisplayed()
+        setting("font_color_add").assertIsDisplayed()
         screenshot("settings-font-colors-dark.png")
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_back").performClick()
+        clickSetting("settings_font_colors")
+        setting("font_color:wallpaper").assertIsDisplayed()
         compose.runOnIdle { assertEquals("Opening font colors must not change a value", 1, edits) }
     }
 
@@ -175,12 +184,45 @@ class SettingsRefinementTest {
         screenshot("settings-changelog-empty.png")
     }
 
-    @Test fun advancedShowsComingSoonAndCanReturnToSettings() {
+    @Test fun relatedLinksShareOneSurfaceButKeepSeparateClickTargets() {
+        showSettings()
+        clickSetting("settings_category_gestures")
+        fun styleOf(label: Int) = mutableListOf<TextLayoutResult>().also { layouts ->
+            val text = context.getString(label)
+            compose.onNodeWithTag("settings_list").performScrollToNode(hasText(text))
+            compose.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        }.single().layoutInput.style
+
+        val regularHeading = styleOf(R.string.settings_advanced)
+        val supporting = styleOf(R.string.settings_gesture_recognition_summary)
+        val heading = styleOf(R.string.settings_related)
+        val link = styleOf(R.string.popups_title)
+        assertEquals(regularHeading.fontWeight, heading.fontWeight)
+        assertEquals(supporting.fontSize, link.fontSize)
+        assertEquals(FontWeight.Normal, link.fontWeight)
+        assertEquals(heading.color, link.color)
+
+        setting("related_settings").assertHasNoClickAction()
+        val group = hasAnyAncestor(hasTestTag("related_settings"))
+        val first = compose.onNodeWithTag("related_shortcutsfolders").assert(group).assertHasClickAction()
+        val second = compose.onNodeWithTag("related_gracebutton").assert(group).assertHasClickAction()
+        assertEquals(first.fetchSemanticsNode().boundsInRoot.bottom, second.fetchSemanticsNode().boundsInRoot.top, 1f)
+        second.performClick()
+        compose.onNodeWithTag("settings_grace_button_page").assertIsDisplayed()
+    }
+
+    @Test fun advancedShowsLauncherControlsAndRelatedSettingsAndCanReturn() {
         showSettings()
         clickSetting("settings_category_advanced")
-        compose.onNodeWithTag("settings_advanced_coming_soon")
-            .assertIsDisplayed().assertTextEquals("Coming soon")
-        screenshot("settings-advanced-coming-soon.png")
+        setting("lab_open_accessibility").assertTextContains(context.getString(R.string.lab_accessibility))
+        setting("debug_choose_default_home").assertTextContains(context.getString(R.string.choose_default_launcher))
+        setting("debug_restart_launcher").assertTextContains(context.getString(R.string.restart_launcher))
+        screenshot("settings-advanced.png")
+        clickSetting("related_labgesture")
+        compose.onNodeWithTag("lab_gesture").assertIsDisplayed()
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_advanced").assertIsDisplayed()
         compose.onNodeWithTag("settings_back").performClick()
         compose.onNodeWithTag("settings_root").assertIsDisplayed()
     }
@@ -193,29 +235,28 @@ class SettingsRefinementTest {
         val target = libraries.first { it.artifactId.contains("material-kolor") }
         showSettings()
         clickSetting("settings_category_about")
-        compose.onNodeWithTag("settings_open_licenses").performScrollTo().assertTextContains("License")
-        clickSetting("settings_open_licenses")
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("licenses_search").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("License").assertIsDisplayed()
-        compose.onNodeWithTag("licenses_count").assertTextEquals(context.resources.getQuantityString(R.plurals.licenses_count, libraries.size, libraries.size))
-        compose.onNodeWithTag("app_license_gpl3").assertTextEquals("GNU GPLv3")
+        setting("settings_open_licenses").assertTextContains(context.getString(R.string.settings_licenses)).performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("settings_list") and hasAnyAncestor(hasTestTag("settings_licenses")))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(context.getString(R.string.settings_licenses)).assertIsDisplayed()
+        setting("app_license_gpl3").assertTextEquals("GNU GPLv3")
+        setting("licenses_count").assertTextEquals(context.resources.getQuantityString(R.plurals.licenses_count, libraries.size, libraries.size))
         compose.onNodeWithTag("settings_font_licenses").assertDoesNotExist()
         compose.onNodeWithTag("settings_icon_licenses").assertDoesNotExist()
         screenshot("settings-licenses-list.png")
-        compose.onNodeWithTag("licenses_search").performTextReplacement("not-a-real-library")
+        setting("licenses_search").performTextReplacement("not-a-real-library")
         compose.runOnIdle { keyboard?.hide() }
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("licenses_empty"))
-        compose.onNodeWithTag("licenses_empty").assertIsDisplayed()
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("licenses_search"))
-        compose.onNodeWithTag("licenses_search").performTextReplacement(target.artifactId)
+        setting("licenses_empty").assertIsDisplayed()
+        setting("licenses_search").performTextReplacement(target.artifactId)
         compose.runOnIdle { keyboard?.hide() }
         clickSetting("license:${target.id}")
         compose.onNodeWithTag("license_details:${target.id}", useUnmergedTree = true).assertExists()
         compose.onNodeWithText(target.name, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("settings_list").performScrollToNode(hasText(target.licenses.joinToString { it.name }, substring = true))
         screenshot("settings-licenses-expanded.png")
-        compose.onNodeWithTag("settings_list").performScrollToIndex(0)
-        compose.onNodeWithTag("settings_app_license").performClick()
+        clickSetting("settings_app_license")
         compose.onNodeWithTag("settings_license_text").assertIsDisplayed()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("GNU GENERAL PUBLIC LICENSE", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         screenshot("settings-gpl3-text.png")
@@ -228,9 +269,13 @@ class SettingsRefinementTest {
         assertTrue(icons.contains("Apache License"))
     }
 
-    private fun clickSetting(tag: String) {
+    private fun setting(tag: String): SemanticsNodeInteraction {
         compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
-        compose.onNodeWithTag(tag).performClick()
+        return compose.onNodeWithTag(tag)
+    }
+
+    private fun clickSetting(tag: String) {
+        setting(tag).performClick()
     }
 
     private fun screenshot(name: String) {

@@ -90,8 +90,8 @@ class SettingsNavigationTest {
     @Test fun standaloneSettingsRootLeavesBackToTheSystem() {
         showSettings(embedded = false)
         compose.runOnIdle { assertFalse(dispatcher.hasEnabledCallbacks()) }
-        compose.onNodeWithTag("settings_category_themes").performClick()
-        compose.onNodeWithTag("settings_themes").assertIsDisplayed()
+        compose.onNodeWithTag("settings_category_homescreen").performClick()
+        compose.onNodeWithTag("home_screen_settings").assertIsDisplayed()
         compose.runOnIdle { assertTrue(dispatcher.hasEnabledCallbacks()) }
         completeGesture()
         compose.onNodeWithTag("settings_root").assertIsDisplayed()
@@ -101,24 +101,24 @@ class SettingsNavigationTest {
     @Test fun pageTransitionsAnimateAndPredictiveCancelKeepsTheCurrentPage() {
         showSettings()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("settings_category_themes").performClick()
+        compose.onNodeWithTag("settings_category_homescreen").performClick()
         compose.mainClock.advanceTimeBy(100)
         // Both destinations participate during the same 300 ms hierarchy transition.
         compose.onNodeWithTag("settings_root").assertExists()
-        compose.onNodeWithTag("settings_themes").assertExists()
+        compose.onNodeWithTag("home_screen_settings").assertExists()
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithTag("settings_root").assertDoesNotExist()
         beginGesture(0.65f)
         compose.onNodeWithTag("settings_root").assertExists()
-        compose.onNodeWithTag("settings_themes").assertExists()
+        compose.onNodeWithTag("home_screen_settings").assertExists()
         screenshot("settings-predictive-back-progress.png")
         cancelGesture()
-        compose.onNodeWithTag("settings_themes").assertIsDisplayed()
+        compose.onNodeWithTag("home_screen_settings").assertIsDisplayed()
         compose.onNodeWithTag("settings_root").assertDoesNotExist()
         completeGesture()
         compose.onNodeWithTag("settings_root").assertIsDisplayed()
-        compose.onNodeWithTag("settings_themes").assertDoesNotExist()
+        compose.onNodeWithTag("home_screen_settings").assertDoesNotExist()
         assertEquals(0, closes)
     }
 

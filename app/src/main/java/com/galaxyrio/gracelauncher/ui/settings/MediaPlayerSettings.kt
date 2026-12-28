@@ -17,12 +17,11 @@ import com.galaxyrio.gracelauncher.ui.LauncherUiState
 @Composable
 internal fun MediaPlayerSettings(
     uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
-    onChooseApp: () -> Unit, onAppearance: () -> Unit,
+    navigate: (SettingsPage) -> Unit,
 ) {
     val settings = uiState.settings
     var requestAccess by rememberSaveable { mutableStateOf(false) }
-    SettingsScaffold(stringResource(R.string.settings_media_player), "settings_media_player_page", onBack,
-        actions = { SettingsAppearanceAction(onAppearance) }) { padding ->
+    SettingsScaffold(stringResource(R.string.settings_media_player), "settings_media_player_page", onBack) { padding ->
         SettingsList(padding) {
             item {
                 SettingsFeatureBanner(stringResource(R.string.media_enable), settings.mediaPlayer, "media_enabled") { enabled ->
@@ -32,16 +31,20 @@ internal fun MediaPlayerSettings(
             }
             item {
                 SettingsToggleItem(stringResource(R.string.media_keep_while_playing), stringResource(R.string.media_keep_while_playing_summary),
-                    settings.mediaAlwaysVisible || settings.mediaKeepWhilePlaying, 0, 2, "media_keep_while_playing",
+                    settings.mediaAlwaysVisible || settings.mediaKeepWhilePlaying, 0, 3, "media_keep_while_playing",
                     enabled = !settings.mediaAlwaysVisible) { value ->
                     actions.updateSettings { it.copy(mediaKeepWhilePlaying = value) }
                 }
             }
             item {
                 SettingsToggleItem(stringResource(R.string.media_always_visible), stringResource(R.string.media_always_visible_summary),
-                    settings.mediaAlwaysVisible, 1, 2, "media_always_visible") { value ->
+                    settings.mediaAlwaysVisible, 1, 3, "media_always_visible") { value ->
                     actions.updateSettings { it.copy(mediaAlwaysVisible = value) }
                 }
+            }
+            item {
+                SettingsActionItem(stringResource(R.string.settings_media_appearance), stringResource(R.string.settings_media_appearance_summary),
+                    2, 3, "settings_media_appearance") { navigate(SettingsPage.MediaPlayerAppearance) }
             }
             item { Spacer(Modifier.height(12.dp)) }
             val actionCount = if (uiState.media.hasAccess) 1 else 2
@@ -51,8 +54,9 @@ internal fun MediaPlayerSettings(
             }
             item {
                 SettingsActionItem(stringResource(R.string.media_fallback_app), mediaAppSummary(uiState),
-                    actionCount - 1, actionCount, "media_fallback_app", onClick = onChooseApp)
+                    actionCount - 1, actionCount, "media_fallback_app") { navigate(SettingsPage.MediaPlayerApp) }
             }
+            relatedSettings(navigate, SettingsPage.LabDismiss to R.string.lab_swipe_dismiss)
         }
     }
     if (requestAccess) AlertDialog(onDismissRequest = { requestAccess = false },

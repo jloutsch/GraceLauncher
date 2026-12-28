@@ -43,7 +43,9 @@ private enum class AgendaEditorPage { Overview, Hourly, Daily }
 private class AgendaControl(val key: String, val content: @Composable (Int, Int) -> Unit)
 
 @Composable
-internal fun AgendaAppearanceSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit) {
+internal fun AgendaAppearanceSettings(
+    uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit, navigate: (SettingsPage) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable(stateSaver = AgendaAppearanceSaver) { mutableStateOf(uiState.settings.agendaAppearance.normalized()) }
@@ -161,7 +163,7 @@ internal fun AgendaAppearanceSettings(uiState: LauncherUiState, actions: Launche
                     }
                 }
                 val title = stringResource(when (displayed) {
-                    AgendaEditorPage.Overview -> R.string.settings_agenda
+                    AgendaEditorPage.Overview -> R.string.settings_agenda_panel
                     AgendaEditorPage.Hourly -> R.string.agenda_hourly_weather
                     AgendaEditorPage.Daily -> R.string.agenda_daily_content
                 })
@@ -254,10 +256,13 @@ internal fun AgendaAppearanceSettings(uiState: LauncherUiState, actions: Launche
                                 add(AgendaControl("hourly_weather") { index, count ->
                                     AgendaNavigationToggle(stringResource(R.string.agenda_hourly_weather), draft.showHourlyWeather, index, count,
                                         "agenda_hourly_weather", pageEnabled && weatherEnabled, onCheckedChange = { draft = draft.copy(showHourlyWeather = it) },
+                                        summary = if (uiState.settings.weatherEnabled) null else stringResource(R.string.glance_enable_weather_first),
                                         onClick = { openPage(AgendaEditorPage.Hourly) })
                                 })
                                 add(AgendaControl("undated_tasks") { index, count ->
-                                    SettingsToggleItem(stringResource(R.string.agenda_undated_tasks), null, draft.showUndatedTasks, index, count,
+                                    SettingsToggleItem(stringResource(R.string.agenda_undated_tasks),
+                                        if (uiState.settings.calendar.tasksOrg.enabled) null else stringResource(R.string.glance_enable_tasks_first),
+                                        draft.showUndatedTasks, index, count,
                                         "agenda_undated_tasks", enabled = pageEnabled && tasksEnabled) { draft = draft.copy(showUndatedTasks = it) }
                                 })
                             })
@@ -267,6 +272,9 @@ internal fun AgendaAppearanceSettings(uiState: LauncherUiState, actions: Launche
                                     "agenda_daily_content", pageEnabled, onCheckedChange = { draft = draft.copy(showDailyContent = it) },
                                     onClick = { openPage(AgendaEditorPage.Daily) })
                             }
+                            relatedSettings({ if (pageEnabled) navigate(it) }, SettingsPage.Calendar to R.string.settings_calendar_agenda,
+                                SettingsPage.TasksOrg to R.string.settings_tasks, SettingsPage.Weather to R.string.settings_weather,
+                                SettingsPage.Glance to R.string.settings_glance)
                         }
                         AgendaEditorPage.Hourly -> AgendaHourlyWeatherSettings(draft, uiState.weather.snapshot,
                             pageEnabled && weatherEnabled, haptics, hourlyField,
@@ -291,9 +299,9 @@ private fun LazyListScope.agendaControls(controls: List<AgendaControl>) {
 
 @Composable
 private fun AgendaNavigationToggle(title: String, checked: Boolean, index: Int, count: Int,
-    tag: String, enabled: Boolean, onCheckedChange: (Boolean) -> Unit, onClick: () -> Unit,
+    tag: String, enabled: Boolean, onCheckedChange: (Boolean) -> Unit, summary: String? = null, onClick: () -> Unit,
 ) {
-    SettingsActionItem(title, null, index, count, tag, enabled = enabled, trailing = {
+    SettingsActionItem(title, summary, index, count, tag, enabled = enabled, trailing = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             VerticalDivider(Modifier.height(32.dp))
             Switch(checked, onCheckedChange, enabled = enabled,

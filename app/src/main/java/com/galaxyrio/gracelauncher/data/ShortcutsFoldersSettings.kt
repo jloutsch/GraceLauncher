@@ -81,6 +81,7 @@ data class ShortcutsFoldersSettings(
     val notificationDirectReply: Boolean = true,
     val notificationSuggestedReplies: Boolean = true,
     val notificationProgress: Boolean = true,
+    val hideDuringDnd: Boolean = false,
     val widerNotificationDetails: Boolean = false,
     val centerNotificationIcons: Boolean = true,
     val showAbsoluteNotificationTime: Boolean = false,
@@ -88,25 +89,33 @@ data class ShortcutsFoldersSettings(
     val compactNotificationArrow: Boolean = false,
     val notificationIndicators: Set<NotificationIndicator> = NotificationIndicator.defaults,
     val indicatorStyle: NotificationIndicatorStyle = NotificationIndicatorStyle(),
+    val appStackGestures: Map<PopupGesture, PopupGestureActions> = mapOf(
+        PopupGesture.SwipeLeft to swipeLeft, PopupGesture.SwipeRight to swipeRight),
 ) {
-    fun gesture(gesture: PopupGesture, scope: PopupGestureScope = PopupGestureScope.List): PopupGestureActions =
-        if (scope == PopupGestureScope.InsidePopup) insideGestures[gesture] ?: DefaultInsideGestures.getValue(gesture)
-        else when (gesture) {
+    fun gesture(gesture: PopupGesture, scope: PopupGestureScope = PopupGestureScope.List): PopupGestureActions = when (scope) {
+        PopupGestureScope.InsidePopup -> insideGestures[gesture] ?: DefaultInsideGestures.getValue(gesture)
+        PopupGestureScope.AppStack -> if (gesture == PopupGesture.DoubleTap) PopupGestureActions()
+            else appStackGestures[gesture] ?: PopupGestureActions.defaults(gesture)
+        PopupGestureScope.List -> when (gesture) {
             PopupGesture.SwipeLeft -> swipeLeft
             PopupGesture.SwipeRight -> swipeRight
             PopupGesture.DoubleTap -> doubleTap
         }
+    }
 
-    fun withGesture(gesture: PopupGesture, value: PopupGestureActions, scope: PopupGestureScope = PopupGestureScope.List): ShortcutsFoldersSettings =
-        if (scope == PopupGestureScope.InsidePopup) copy(insideGestures = insideGestures + (gesture to value.normalized()))
-        else when (gesture) {
+    fun withGesture(gesture: PopupGesture, value: PopupGestureActions, scope: PopupGestureScope = PopupGestureScope.List): ShortcutsFoldersSettings = when (scope) {
+        PopupGestureScope.InsidePopup -> copy(insideGestures = insideGestures + (gesture to value.normalized()))
+        PopupGestureScope.AppStack -> if (gesture == PopupGesture.DoubleTap) this
+            else copy(appStackGestures = appStackGestures + (gesture to value.normalized()))
+        PopupGestureScope.List -> when (gesture) {
             PopupGesture.SwipeLeft -> copy(swipeLeft = value.normalized())
             PopupGesture.SwipeRight -> copy(swipeRight = value.normalized())
             PopupGesture.DoubleTap -> copy(doubleTap = value.normalized())
         }
+    }
 
-    fun showsNotification(silent: Boolean, expanded: Boolean): Boolean = enabled &&
-        (if (silent) silentNotifications else normalNotifications).visible(expanded)
+    fun showsNotification(silent: Boolean, expanded: Boolean, blockedByDnd: Boolean = false): Boolean = enabled &&
+        !(hideDuringDnd && blockedByDnd) && (if (silent) silentNotifications else normalNotifications).visible(expanded)
 
     /** Select from already visible, newest-first notifications without changing the full pop-up. */
     fun previewNotifications(notifications: List<AppNotification>): List<AppNotification> =
@@ -125,10 +134,14 @@ data class ShortcutsFoldersSettings(
         .put("insideGestures", JSONObject().apply {
             PopupGesture.entries.forEach { put(it.id, gesture(it, PopupGestureScope.InsidePopup).json()) }
         })
+        .put("appStackGestures", JSONObject().apply {
+            PopupGestureScope.AppStack.gestures.forEach { put(it.id, gesture(it, PopupGestureScope.AppStack).json()) }
+        })
         .put("notificationActions", notificationActions)
         .put("notificationDirectReply", notificationDirectReply)
         .put("notificationSuggestedReplies", notificationSuggestedReplies)
         .put("notificationProgress", notificationProgress)
+        .put("hideDuringDnd", hideDuringDnd)
         .put("widerNotificationDetails", widerNotificationDetails)
         .put("centerNotificationIcons", centerNotificationIcons)
         .put("showAbsoluteNotificationTime", showAbsoluteNotificationTime)
@@ -150,11 +163,15 @@ data class ShortcutsFoldersSettings(
                 else PopupGestureActions.defaults(PopupGesture.SwipeLeft))
             val right = PopupGestureActions.decode(json.optJSONArray("swipeRight"), PopupGestureActions.defaults(PopupGesture.SwipeRight))
             val inside = json.optJSONObject("insideGestures")
+            val stack = json.optJSONObject("appStackGestures")
             ShortcutsFoldersSettings(
                 enabled = json.optBoolean("enabled", true),
                 expandAppStacks = json.optBoolean("expandAppStacks", false),
                 swipeLeft = left,
                 swipeRight = right,
+                appStackGestures = mapOf(
+                    PopupGesture.SwipeLeft to PopupGestureActions.decode(stack?.optJSONArray("swipeLeft"), left),
+                    PopupGesture.SwipeRight to PopupGestureActions.decode(stack?.optJSONArray("swipeRight"), right)),
                 insideGestures = if (inside == null) PopupGestureActions.legacyInsideGestures(left, right,
                     json.optBoolean("notificationSwipeRightDismiss", true))
                 else PopupGesture.entries.associateWith { gesture ->
@@ -168,6 +185,7 @@ data class ShortcutsFoldersSettings(
                 notificationDirectReply = json.optBoolean("notificationDirectReply", true),
                 notificationSuggestedReplies = json.optBoolean("notificationSuggestedReplies", true),
                 notificationProgress = json.optBoolean("notificationProgress", true),
+                hideDuringDnd = json.optBoolean("hideDuringDnd", false),
                 widerNotificationDetails = json.optBoolean("widerNotificationDetails", false),
                 centerNotificationIcons = json.optBoolean("centerNotificationIcons", true),
                 showAbsoluteNotificationTime = json.optBoolean("showAbsoluteNotificationTime", false),

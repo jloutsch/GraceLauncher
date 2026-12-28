@@ -48,7 +48,8 @@ internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: I
     allowFromApp: Boolean = false, appColor: Int? = null, fontColors: FontColors? = null,
     fromAppLabel: String? = null, fromAppSummary: String? = null,
     inheritedFontColor: IconColor = IconColor(0, fontColorId = FontColors.WallpaperId),
-    onDelete: (() -> Unit)? = null) {
+    onDelete: (() -> Unit)? = null, sourceChoices: (@Composable () -> Unit)? = null,
+    showFixedControls: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
     // Keep inherited text colors linked to their palette or Material surface role.
     val selectedColor = choice?.takeUnless { it.fontColorId != null && fontColors != null && fontColors.color(it.fontColorId) == null }
@@ -96,7 +97,7 @@ internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: I
                     Icon(painterResource(R.drawable.ms_close), stringResource(R.string.icon_designer_color_done))
                 }
             }
-            DesignerConnectedChoices(IconColorSource.entries.filter { allowFromApp || it != IconColorSource.FromApp },
+            if (sourceChoices != null) sourceChoices() else DesignerConnectedChoices(IconColorSource.entries.filter { allowFromApp || it != IconColorSource.FromApp },
                 source, true, "icon_designer_color_source", {
                     if (it == IconColorSource.FromApp && fromAppLabel != null) fromAppLabel else it.label()
                 }) { selected ->
@@ -125,7 +126,7 @@ internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: I
             }
             if (source == IconColorSource.FromApp) Text(fromAppSummary ?: stringResource(R.string.icon_color_from_app_summary),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (fixed) {
+            if (fixed && showFixedControls) {
                 val planeDescription = stringResource(R.string.icon_designer_saturation_brightness)
                 Canvas(Modifier.fillMaxWidth().height(planeHeight).clip(MaterialTheme.shapes.large).testTag("icon_designer_color_plane")
                     .semantics { contentDescription = planeDescription }
@@ -157,7 +158,7 @@ internal fun IconDesignerColorPicker(title: String, choice: IconColor?, theme: I
                             color = Color(AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness)))) { }
                     }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
                     modifier = Modifier.fillMaxWidth().testTag("icon_designer_hex"))
-            } else {
+            } else if (!fixed) {
                 Text(stringResource(R.string.icon_color_relative_summary), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DesignerSlider(stringResource(R.string.icon_designer_hue), automatic.hueShift.toFloat(), 0f,

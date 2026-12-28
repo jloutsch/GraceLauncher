@@ -92,7 +92,7 @@
     <string name="date_calendar_action">%1$s. Abrir ou conectar calendario</string>
     <string name="clock_action">%1$s. Abrir reloxo</string>
     <string name="settings_clock">Reloxo</string>
-    <string name="clock_choose_app_description">Escolle que aplicación se abre ao tocar o reloxo da pantalla de inicio.</string>
+    <string name="clock_choose_app_description">Escolle a aplicación a abrir ao premer no reloxo da pantalla de inicio.</string>
     <string name="clock_default_app">Aplicación de reloxo predeterminada</string>
     <string name="clock_default_unavailable">Non se atopou ningunha aplicación de reloxo predeterminada. Por favor, escolle unha en Configuración.</string>
     <string name="clock_app_unavailable">Non se puido abrir a aplicación de reloxo. Por favor, escolle unha na Configuración.</string>
@@ -212,7 +212,7 @@
     <string name="settings_lab">Laboratorio</string>
     <string name="lab_animation">Animación</string>
     <string name="lab_swipe_sensitivity">Sensibilidade do esvarado</string>
-    <string name="lab_swipe_sensitivity_summary" formatted="false">Os valores máis altos facilitan a activación dos esvarados na pantalla de inicio e do movemento cara a abaixo para pechar a busca. O 100 % mantén os limiares predeterminados de distancia e velocidade.</string>
+    <string name="lab_swipe_sensitivity_summary" formatted="false">Os valores máis altos facilitan a activación dos esvarados na pantalla de inicio e do movemento cara a abaixo para pechar a procura. O 100 % mantén os limiares predeterminados de distancia e velocidade.</string>
     <string name="lab_double_tap_interval">Intervalo de dobre pulsación</string>
     <string name="lab_double_tap_interval_summary">Tempo máximo entre toques nun espazo baleiro da pantalla de inicio. Un intervalo máis longo facilita o dobre toque.</string>
     <string name="lab_milliseconds">%1$d ms</string>
@@ -258,7 +258,7 @@
         <item quantity="one">%1$d escollido</item>
         <item quantity="other">%1$d escollidos</item>
     </plurals>
-    <string name="settings_search_apps">Busca de aplicacións</string>
+    <string name="settings_search_apps">Procurar aplicacións</string>
     <string name="settings_no_apps">Non hai aplicacións coincidentes</string>
     <string name="settings_save">Gardar</string>
     <string name="settings_cancel">Cancelar</string>
@@ -504,9 +504,9 @@
     <string name="search_contacts_permission">Permite o acceso aos contactos na configuración de Android para a procura de contactos.</string>
     <string name="search_unnamed_contact">Contacto sen nome</string>
     <string name="search_files">Procurar ficheiros</string>
-    <string name="search_fuzzy">Busca difusa</string>
+    <string name="search_fuzzy">Procura difusa</string>
     <string name="search_fuzzy_summary">Facer coincidir iniciais e letras non consecutivas</string>
-    <string name="search_internet_setting">Busca en Internet</string>
+    <string name="search_internet_setting">Procurar en Internet</string>
     <string name="search_engine">Motor da procura</string>
     <string name="search_engine_google">Google</string>
     <string name="search_engine_bing">Bing</string>
@@ -520,7 +520,7 @@
     <string name="search_engine_url_example">https://examplo.com/search?q={query}</string>
     <string name="search_engine_url_hint">Emprega {query} onde terían que ir os termos da procura. Ábrese no teu navegador predeterminado.</string>
     <string name="search_engine_url_error">Introduce unha URL válida (http:// ou https://) e inclúe {query} despois do dominio.</string>
-    <string name="search_internet_result">Procurar en Internet</string>
+    <string name="search_internet_result">Procura en Internet</string>
     <string name="search_hidden_apps">Procurar aplicacións ocultas</string>
     <string name="search_hidden_apps_summary">Incluír aplicacións ocultas da lista de aplicacións</string>
     <string name="search_clear_query">Limpar a procura</string>
@@ -1253,7 +1253,7 @@
     <string name="notification_show_popup_button">Amosar botón emerxente</string>
     <string name="notification_compact_arrow">Usar unha frecha compacta</string>
     <string name="notification_compact_arrow_summary">Colocar a frecha ao final da liña do título</string>
-    <string name="search_shortcuts">Procura de atallos</string>
+    <string name="search_shortcuts">Procurar atallos</string>
     <string name="search_shortcuts_summary">Sistema e atallos personalizados</string>
     <string name="search_custom_shortcuts">Atallos personalizados</string>
     <string name="search_custom_shortcuts_empty">Aínda non hai atallos personalizados</string>
@@ -1310,4 +1310,21 @@
     <string name="search_calculator_copied">Copiado %1$s</string>
     <string name="settings_wallpaper_effects_home">Aplicar tamén na pantalla de inicio</string>
     <string name="settings_wallpaper_effects_home_summary">Manter visibles os efectos de atenuación e desenfoque na pantalla de inicio</string>
+    <string name="restart_launcher">Reiniciar o lanzador</string>
+    <string name="icon_designer_tray_opacity">Opacidade da bandexa</string>
+    <string name="icon_designer_tray_shadow">Sombra da bandexa</string>
+    <string name="popup_hide_during_dnd">Agochar no modo «Non molestar»</string>
+    <string name="popup_hide_during_dnd_summary">As aplicacións có permiso para interromper o modo «Non molestar» seguen amosándose</string>
+    <string name="clock_battery_status_colors">Empregar cores no estado da batería</string>
+    <string name="clock_battery_status_colors_summary">Vermello cando a batería estea baixa, ámbar mentres o aforro da batería estea activado</string>
+    <string name="lab_block_alphabet_back_swipe">Evitar os esvarados cara atrás na listaxe A-Z</string>
+    <string name="lab_block_alphabet_back_swipe_summary">Coa navegación por xestos, esvarar o dedo dende o bordo da pantalla sobre a listaxe A-Z fai desprazar a lista, no lugar de volver cara atrás.</string>
+    <string name="app_stack_appearance">Pía de aplicacións</string>
+    <string name="app_stack_inherit_size">Usar o tamaño das iconas da lista de aplicacións</string>
+    <string name="app_stack_justify">Xustificar</string>
+    <string name="app_stack_shade">Cor do fondo</string>
+    <string name="app_stack_follow_wallpaper">Segundo o fondo da pantalla</string>
+    <string name="app_stack_show_dot">Amosar o punto de notificación</string>
+    <string name="app_stack_gestures">Xestos nas pías de aplicacións</string>
+    <string name="app_stack_show_full_width">Amosar o ancho completo</string>
 </resources>

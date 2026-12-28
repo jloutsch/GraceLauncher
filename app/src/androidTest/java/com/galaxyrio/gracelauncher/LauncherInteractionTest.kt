@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.galaxyrio.gracelauncher.data.LauncherApp
+import com.galaxyrio.gracelauncher.data.LauncherSettings
 import com.galaxyrio.gracelauncher.data.ScheduleEvent
 import com.galaxyrio.gracelauncher.data.LauncherShortcut
 import com.galaxyrio.gracelauncher.data.ShortcutResult
@@ -82,6 +83,7 @@ class LauncherInteractionTest {
         status: ScheduleStatus = ScheduleStatus.Ready,
         displayedApps: List<LauncherApp> = apps,
         favoriteCount: Int = 5,
+        settings: LauncherSettings = LauncherSettings(),
         onLaunch: (LauncherApp) -> Unit = {},
         onToggle: () -> Unit = {},
         onRequestCalendar: () -> Unit = {},
@@ -93,6 +95,7 @@ class LauncherInteractionTest {
                     LauncherScreen(
                         uiState = LauncherUiState(
                             apps = displayedApps,
+                            settings = settings,
                             favoriteKeys = favorites,
                             isLoadingApps = false,
                             events = events,
@@ -213,7 +216,10 @@ class LauncherInteractionTest {
 
     @Test
     fun homeVerticalGesturesNeverOpenDrawerAndFloatingButtonLongPressOpensSettings() {
-        showLauncher()
+        // A short two-column list reaches the edge immediately. Isolate scrolling
+        // from the separately configurable pull-to-search and notification actions.
+        val settings = LauncherSettings()
+        showLauncher(settings = settings.copy(homeGestures = settings.homeGestures.copy(enabled = false)))
         compose.onNodeWithTag("home_content").performTouchInput { swipeUp() }
         compose.onNodeWithTag("home_clock").assertIsDisplayed()
         compose.onNodeWithTag("app_drawer").assertIsNotDisplayed()
@@ -232,13 +238,19 @@ class LauncherInteractionTest {
         var launches = 0
         var toggles = 0
         var openedShortcut: String? = null
+        var launchBounds: Rect? = null
         showLauncher(
             actions = LauncherActions(
                 shortcuts = { ShortcutResult(ShortcutStatus.Ready, listOf(
                     LauncherShortcut("compose", it.packageName, "Compose", null),
                     LauncherShortcut("inbox", it.packageName, "Inbox", null),
                 )) },
-                launchShortcut = { openedShortcut = it.id },
+                // The launcher dispatches popup entries through launchAppAt, including shortcut-backed rows.
+                launchAppAt = { item, bounds ->
+                    openedShortcut = item.shortcut?.id
+                    if (openedShortcut == null) launches++
+                    launchBounds = bounds
+                },
             ),
             onLaunch = { launches++ }, onToggle = { toggles++ },
         )
@@ -250,8 +262,11 @@ class LauncherInteractionTest {
         saveScreenshot("shortcuts-sample.png")
         assertEquals(0, launches)
         assertEquals(0, toggles)
+        val icon = compose.onNodeWithTag("shortcut:compose:icon", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
         compose.onNodeWithTag("shortcut:compose").performClick()
         assertEquals("compose", openedShortcut)
+        assertEquals(icon, launchBounds)
+        assertEquals(0, launches)
         compose.onNodeWithTag("shortcut_popup").assertDoesNotExist()
     }
 
@@ -372,7 +387,7 @@ class LauncherInteractionTest {
         showLauncher()
         compose.onNodeWithTag("launcher_fab").performTouchInput { longClick() }
         awaitSurface("settings_root")
-        assertRoundedRipple(compose.onNodeWithTag("settings_category_productivity"), "ripple-settings-action.png")
+        assertRoundedRipple(compose.onNodeWithTag("settings_category_homescreen"), "ripple-settings-action.png")
     }
 
     @Test

@@ -20,6 +20,15 @@ current content tint.
 
 ## Sources
 
+### App stack alignment icons added 2026-12-12
+
+- `ms_horizontal_align_left.xml`: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/horizontal_align_left/materialsymbolsoutlined/horizontal_align_left_24px.xml
+- `ms_horizontal_align_right.xml`: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/horizontal_align_right/materialsymbolsoutlined/horizontal_align_right_24px.xml
+- `ms_horizontal_align_center.xml`: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/horizontal_align_center/materialsymbolsoutlined/horizontal_align_center_24px.xml
+- `ms_align_justify_space_even.xml`: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/align_justify_space_even/materialsymbolsoutlined/align_justify_space_even_24px.xml
+
+Official Android vector paths and viewports retained. Tint is supplied by Compose.
+
 ### Language icon added 2026-11-07
 
 - `ms_language.xml`: https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/language/materialsymbolsoutlined/language_24px.xml

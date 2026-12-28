@@ -3,6 +3,8 @@ package com.galaxyrio.gracelauncher
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.util.Log
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
@@ -64,6 +68,7 @@ class LauncherSettingsIntegrationTest {
     private lateinit var state: MutableState<LauncherUiState>
     private val launched = mutableListOf<String>()
     private var keyboard: SoftwareKeyboardController? = null
+    private lateinit var backDispatcher: OnBackPressedDispatcher
     private var themePrimary = Color.Unspecified
     private var themeSurface = Color.Unspecified
 
@@ -78,13 +83,19 @@ class LauncherSettingsIntegrationTest {
         compose.setContent {
             val current = state.value
             val keyboardController = LocalSoftwareKeyboardController.current
+            val dispatcher = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             GraceLauncherTheme(
                 darkTheme = current.settings.darkMode == ThemeMode.Dark,
                 dynamicColor = current.settings.useDynamicColors,
                 seedColor = Color(current.settings.themeColor),
             ) {
                 val colors = MaterialTheme.colorScheme
-                SideEffect { keyboard = keyboardController; themePrimary = colors.primary; themeSurface = colors.surface }
+                SideEffect {
+                    keyboard = keyboardController
+                    backDispatcher = dispatcher
+                    themePrimary = colors.primary
+                    themeSurface = colors.surface
+                }
                 Box(Modifier.fillMaxSize().background(Color(0xFF152431))) {
                     LauncherScreen(
                         uiState = current, onDateClick = {}, onClockClick = {},
@@ -140,7 +151,7 @@ class LauncherSettingsIntegrationTest {
     }
 
     @Test
-    fun fabLongPressOpensFullScreenSettingsAndEachCategoryNavigatesBack() {
+    fun fabLongPressOpensFullScreenSettingsAndEachSectionNavigatesBack() {
         showLauncher()
         val viewport = compose.onRoot().fetchSemanticsNode().boundsInRoot
         openSettings()
@@ -150,11 +161,21 @@ class LauncherSettingsIntegrationTest {
         compose.onNodeWithTag("launcher_sheet").assertDoesNotExist()
         compose.onNodeWithTag("home_clock").assertDoesNotExist()
         saveScreenshot("settings-root.png")
-        listOf("productivity", "themes", "advanced", "about").forEach { category ->
+        listOf(
+            "homescreen" to "home_screen_settings",
+            "applistsettings" to "app_list_settings",
+            "glance" to "settings_glance",
+            "groups" to "settings_groups",
+            "profiles" to "settings_profiles",
+            "themes" to "settings_themes",
+            "iconsfonts" to "settings_icons_fonts",
+            "advanced" to "settings_advanced",
+            "about" to "settings_about",
+        ).forEach { (category, page) ->
             clickSetting("settings_root", "settings_category_$category")
-            compose.onNodeWithTag("settings_$category").assertIsDisplayed()
+            compose.onNodeWithTag(page).assertIsDisplayed()
             compose.onNodeWithTag("launcher_sheet").assertDoesNotExist()
-            if (category != "advanced") saveScreenshot("settings-$category.png")
+            if (category in listOf("glance", "themes", "about")) saveScreenshot("settings-$category.png")
             settingsBack()
             compose.onNodeWithTag("settings_root").assertIsDisplayed()
         }
@@ -186,28 +207,41 @@ class LauncherSettingsIntegrationTest {
     }
 
     @Test
-    fun productivityTogglesRemoveAgendaAndBatteryFromTheHomeHeader() {
+    fun glanceToggleHidesAndRestoresTheHomeHeaderWithoutChangingItsSources() {
         val now = Instant.now()
-        showLauncher(fixture().copy(events = listOf(
+        val initial = fixture().copy(events = listOf(
             ScheduleEvent(1, "Movie night", now.plusSeconds(1800), now.plusSeconds(7200), false, null, null),
-        )))
+        ))
+        showLauncher(initial)
+        compose.onNodeWithTag("home_clock").assertIsDisplayed()
         compose.onNodeWithTag("schedule_line", useUnmergedTree = true).assertIsDisplayed()
         openSettings()
-        clickSetting("settings_root", "settings_category_productivity")
-        clickSetting("settings_productivity", "calendar_agenda")
-        clickSetting("settings_productivity", "show_battery")
+        clickSetting("settings_root", "settings_category_glance")
+        compose.onNodeWithTag("glance_enabled").assertIsOn().performClick().assertIsOff()
+        compose.onNodeWithTag("glance_preview").assertDoesNotExist()
         compose.runOnIdle {
-            assertFalse(state.value.settings.calendarAgenda)
-            assertFalse(state.value.settings.showBatteryPercentage)
+            val settings = state.value.settings
+            assertFalse(settings.homeLayout.clockCalendarEnabled)
+            assertTrue(settings.clockEnabled)
+            assertTrue(settings.calendarAgenda)
+            assertEquals(initial.settings.clockStyle, settings.clockStyle)
         }
         settingsBack()
         settingsBack()
-        compose.onNodeWithTag("schedule_line").assertDoesNotExist()
-        val date = compose.onNodeWithTag("home_date").fetchSemanticsNode()
-            .config[SemanticsProperties.Text].joinToString { it.text }
-        assertFalse("Battery percentage must disappear without removing the date", date.contains('%'))
-        assertTrue(date.isNotBlank())
-        saveScreenshot("settings-home-agenda-battery-disabled.png")
+        compose.onNodeWithTag("home_clock").assertDoesNotExist()
+        compose.onNodeWithTag("schedule_line", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("launcher_fab").assertIsDisplayed()
+        saveScreenshot("settings-home-glance-disabled.png")
+
+        openSettings()
+        clickSetting("settings_root", "settings_category_glance")
+        compose.onNodeWithTag("glance_enabled").assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithTag("glance_preview").assertIsDisplayed()
+        settingsBack()
+        settingsBack()
+        compose.runOnIdle { assertTrue(state.value.settings.homeLayout.clockCalendarEnabled) }
+        compose.onNodeWithTag("home_clock").assertIsDisplayed()
+        compose.onNodeWithText("Movie night", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -224,11 +258,10 @@ class LauncherSettingsIntegrationTest {
         assertEquals(listOf(apps[1].key), launched)
 
         openSettings()
-        clickSetting("settings_root", "settings_category_productivity")
-        clickSetting("settings_productivity", "settings_open_hidden_apps")
+        clickSetting("settings_root", "settings_category_hiddenapps")
         clickSetting("settings_hidden_apps", "hidden_app:${apps[3].key}")
         compose.onNodeWithTag("hidden_apps_save").performClick()
-        settingsBack()
+        compose.onNodeWithTag("settings_root").assertIsDisplayed()
         settingsBack()
         compose.onNodeWithTag("folder:home").performClick()
         compose.onNodeWithTag("folder_app:${apps[1].key}").assertIsDisplayed()
@@ -256,8 +289,11 @@ class LauncherSettingsIntegrationTest {
         compose.onNodeWithTag("app_search_query").performTextReplacement("Gmail")
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("app:${apps[3].key}").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("app:${apps[3].key}").assertIsDisplayed()
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        compose.runOnIdle {
+            keyboard?.hide()
+            backDispatcher.onBackPressed()
+        }
+        compose.onNodeWithTag("app_search").assertDoesNotExist()
         compose.onNodeWithTag("alphabet:◇").performClick()
         compose.onNodeWithTag("folder:drawer").assertIsDisplayed()
         compose.onNodeWithTag("folder:home").assertDoesNotExist()
@@ -271,8 +307,8 @@ class LauncherSettingsIntegrationTest {
     fun folderEditorCreatesMovesRemovesMembersAndDeletesWithConfirmation() {
         showLauncher()
         openSettings()
-        clickSetting("settings_root", "settings_category_productivity")
-        clickSetting("settings_productivity", "settings_open_folders")
+        clickSetting("settings_root", "settings_category_groups")
+        clickSetting("settings_groups", "settings_open_folders")
         clickSetting("settings_folders", "folder_create")
         compose.onNodeWithTag("text_entry").performTextReplacement("Everyday")
         compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.save)).performClick()
@@ -284,12 +320,15 @@ class LauncherSettingsIntegrationTest {
         assertEquals("Everyday", folder.name)
         assertEquals(FolderPlacement.Favorites, folder.placement)
         assertEquals(listOf(apps[1].key), folder.appKeys)
-        repeat(3) { settingsBack() }
+        listOf("settings_folders", "settings_groups", "settings_root").forEach {
+            compose.onNodeWithTag(it).assertIsDisplayed()
+            settingsBack()
+        }
         compose.onNodeWithTag("folder:${folder.id}").assertIsDisplayed()
 
         compose.onNodeWithTag("folder:${folder.id}").performTouchInput { longClick() }
         // Folder editing sits in the main long-press menu, not under Advanced.
-        compose.onNodeWithTag("edit_popup").performClick()
+        compose.onNodeWithTag("edit_popup").performScrollTo().performClick()
         compose.onNodeWithTag("folder_placement").performClick()
         compose.onNodeWithTag("folder_placement:Favorites").performClick()
         compose.onNodeWithTag("folder_placement:AppList").performClick()
@@ -307,6 +346,7 @@ class LauncherSettingsIntegrationTest {
         compose.onNodeWithTag("folder:${folder.id}").performClick()
         compose.onNodeWithTag("folder_empty").assertIsDisplayed()
         compose.onNodeWithTag("folder_edit").performClick()
+        compose.onNodeWithTag("popup_editor_list").performScrollToNode(hasTestTag("folder_delete"))
         compose.onNodeWithTag("folder_delete").performClick()
         compose.runOnIdle { assertEquals(1, state.value.folders.size) }
         compose.onNodeWithTag("folder_confirm_delete").performClick()
@@ -319,8 +359,9 @@ class LauncherSettingsIntegrationTest {
         showLauncher()
         openSettings()
         clickSetting("settings_root", "settings_category_themes")
+        compose.onNodeWithTag("settings_themes").assertIsDisplayed()
         val originalPrimary = compose.runOnIdle { themePrimary }
-        compose.onNodeWithTag("settings_palette_1").performClick()
+        compose.onNodeWithTag("settings_palette_1").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(0xFFB3261E.toInt(), state.value.settings.themeColor)
             assertFalse(state.value.settings.useDynamicColors)
