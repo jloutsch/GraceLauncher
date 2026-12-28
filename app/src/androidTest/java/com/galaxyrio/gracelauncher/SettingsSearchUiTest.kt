@@ -51,12 +51,12 @@ class SettingsSearchUiTest {
 
     @Test fun aResultShowsItsPathAndOpensThePageThatHoldsIt() {
         show()
-        compose.onNodeWithTag("settings_category_advanced").assertIsDisplayed()
+        compose.onNodeWithTag("settings_category_homescreen").assertIsDisplayed()
         compose.onNodeWithTag("settings_search_query").performTextReplacement("screen rotation")
-        compose.onNodeWithTag("settings_category_advanced").assertDoesNotExist()
+        compose.onNodeWithTag("settings_category_homescreen").assertDoesNotExist()
         compose.onNodeWithTag("settings_search_result:Screens")
             .assertTextContains(context.getString(R.string.settings_allow_screen_rotation))
-            .assertTextContains("${context.getString(R.string.settings_advanced)} › ${context.getString(R.string.settings_screens)}")
+            .assertTextContains("${context.getString(R.string.settings_tablets_foldables)} › ${context.getString(R.string.desktop_page_behavior)}")
             .performClick()
         compose.onNodeWithText(context.getString(R.string.settings_allow_screen_rotation)).assertIsDisplayed()
         compose.onNodeWithTag("settings_search_query").assertDoesNotExist()
@@ -115,9 +115,9 @@ class SettingsSearchUiTest {
     @Test fun backClearsATypedSearchBeforeClosingSettings() {
         show()
         compose.onNodeWithTag("settings_search_query").performTextReplacement("rotation")
-        compose.onNodeWithTag("settings_category_advanced").assertDoesNotExist()
+        compose.onNodeWithTag("settings_category_homescreen").assertDoesNotExist()
         back()
-        compose.onNodeWithTag("settings_category_advanced").assertIsDisplayed()
+        compose.onNodeWithTag("settings_category_homescreen").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, closes) }
     }
 
@@ -126,6 +126,6 @@ class SettingsSearchUiTest {
         compose.onNodeWithTag("settings_search_query").performTextReplacement("zzqx")
         compose.onNodeWithText(context.getString(R.string.settings_search_none)).assertIsDisplayed()
         compose.onNodeWithTag("settings_search_query").performTextReplacement("")
-        compose.onNodeWithTag("settings_category_advanced").assertIsDisplayed()
+        compose.onNodeWithTag("settings_category_homescreen").assertIsDisplayed()
     }
 }

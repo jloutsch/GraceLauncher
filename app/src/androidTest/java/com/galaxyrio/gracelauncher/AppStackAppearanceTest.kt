@@ -43,7 +43,8 @@ class AppStackAppearanceTest {
 
     private fun showHome(widgetItems: List<PopupItem> = emptyList()) {
         val keys = listOf(stack.key, apps.last().key)
-        val popup = ShortcutsFoldersSettings(swipeLeft = openPopup)
+        // Fork: these tests cover upstream's expanding stack; the fork pages stacks unless this is on.
+        val popup = ShortcutsFoldersSettings(swipeLeft = openPopup, expandAppStacks = true)
             .withGesture(PopupGesture.SwipeLeft, firstItem, PopupGestureScope.AppStack)
         val state = LauncherUiState(apps = apps, folders = listOf(stack), favoriteOrder = keys, favoriteKeys = keys.toSet(),
             popups = mapOf(WidgetScreenKey to widgetItems), isLoadingApps = false,
@@ -100,7 +101,7 @@ class AppStackAppearanceTest {
     }
 
     @Test fun stackAppearanceUsesTheSharedPickerAndKeepsListSettingsIndependent() {
-        var state by mutableStateOf(LauncherUiState())
+        var state by mutableStateOf(LauncherUiState(settings = LauncherSettings(shortcutsFolders = ShortcutsFoldersSettings(expandAppStacks = true))))
         val actions = LauncherActions(updateSettings = { update -> state = state.copy(settings = update(state.settings)) })
         compose.setContent {
             GraceLauncherTheme(dynamicColor = false) {
@@ -173,7 +174,7 @@ class AppStackAppearanceTest {
         compose.setContent {
             GraceLauncherTheme(dynamicColor = false) {
                 val group = stack.copy(appKeys = stack.appKeys.take(count))
-                val state = LauncherUiState(apps = apps, folders = listOf(group))
+                val state = LauncherUiState(apps = apps, folders = listOf(group), settings = LauncherSettings(shortcutsFolders = ShortcutsFoldersSettings(expandAppStacks = true)))
                 Box(Modifier.width(280.dp).background(Color.White).testTag("stack_frame")) {
                     AppStack(group, state, onLaunch = { _, _ -> }, onDetails = {}, onEdit = {}, style = style)
                 }
@@ -265,7 +266,8 @@ class AppStackAppearanceTest {
     @Test fun expandedCornersMatchTheSingleRowAndCountPaintsOutsideTheIcon() {
         val first = apps.first()
         val note = AppNotification("note", first.packageName, "", "", 0, 0, false, false, badgeCount = 17)
-        val state = LauncherUiState(apps = apps, folders = listOf(stack), notifications = mapOf(first.packageName to listOf(note)))
+        val state = LauncherUiState(apps = apps, folders = listOf(stack), notifications = mapOf(first.packageName to listOf(note)),
+            settings = LauncherSettings(shortcutsFolders = ShortcutsFoldersSettings(expandAppStacks = true)))
         val style = AppStackAppearance(shade = AppStackShade.Dark, shadeOpacity = 100, showDot = true, showCount = true)
         var density = 1f
         var badgeColor = 0
