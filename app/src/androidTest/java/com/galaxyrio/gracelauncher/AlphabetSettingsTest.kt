@@ -87,13 +87,13 @@ class AlphabetSettingsTest {
         assertEquals(reset, ListAppearance.decode(reset.encode()))
     }
 
-    @Test fun alphabetEntryAboveAppListOpensTheRightSidePreview() {
-        showSettings("Themes")
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_notification_appearance"))
+    @Test fun alphabetEntryBelowListLayoutOpensTheRightSidePreview() {
+        showSettings("AppListSettings")
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_alphabet"))
+        val editor = compose.onNodeWithTag("app_list_edit").fetchSemanticsNode().boundsInRoot
         val appList = compose.onNodeWithTag("settings_list_appearance").fetchSemanticsNode().boundsInRoot
         val alphabet = compose.onNodeWithTag("settings_alphabet").fetchSemanticsNode().boundsInRoot
-        val notifications = compose.onNodeWithTag("settings_notification_appearance").fetchSemanticsNode().boundsInRoot
-        assertTrue(alphabet.top < appList.top && appList.top < notifications.top)
+        assertTrue(editor.top < appList.top && appList.top < alphabet.top)
         compose.onNodeWithTag("settings_alphabet").performClick()
         val preview = compose.onNodeWithTag("alphabet_preview").fetchSemanticsNode().boundsInRoot
         val page = compose.onNodeWithTag("alphabet_settings").fetchSemanticsNode().boundsInRoot

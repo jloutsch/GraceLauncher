@@ -120,7 +120,7 @@ internal fun WidgetStack(
         owners?.report(slot, if (!shown || area <= 0f) 0f else visible / area)
     }) {
         val columns = appStackColumns(maxWidth.value, displayedIconSize.value)
-        val step = (maxWidth - AppStackInset.dp * 2 - displayedIconSize) / (columns - 1)
+        val step = (maxWidth - AppStackInset.dp * 2 - displayedIconSize) / (columns - 1).coerceAtLeast(1)
         val pages = stackPages(items, { it is HomeLayout }, columns)
         val count = pages.size
         val currentCount by rememberUpdatedState(count)

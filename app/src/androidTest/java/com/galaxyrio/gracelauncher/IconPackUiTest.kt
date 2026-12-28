@@ -25,7 +25,7 @@ class IconPackUiTest {
     private var writes = 0
     private var refreshes = 0
 
-    private fun show(initialPage: String = "Themes") {
+    private fun show(initialPage: String = "Root") {
         compose.setContent {
             GraceLauncherTheme(darkTheme = false, dynamicColor = false) {
                 LauncherSettingsScreen(state, LauncherActions(
@@ -34,7 +34,11 @@ class IconPackUiTest {
                 ), onBack = {}, initialPage = initialPage)
             }
         }
-        if (initialPage == "Themes") compose.onNodeWithTag("settings_icon_pack").performScrollTo().performClick()
+        if (initialPage == "Root") {
+            compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_iconsfonts"))
+            compose.onNodeWithTag("settings_category_iconsfonts").performClick()
+            compose.onNodeWithTag("settings_icon_pack").performScrollTo().performClick()
+        }
         compose.onNodeWithTag("icon_pack_settings").assertIsDisplayed()
     }
 
@@ -47,7 +51,7 @@ class IconPackUiTest {
         assertTrue(bounds("icon_pack_selected:${order.last()}").bottom <= bounds("icon_pack:system").top)
     }
 
-    @Test fun themeOpensFullScreenAndMultiplePacksCanBeReorderedAndRemoved() {
+    @Test fun iconsAndFontsOpensFullScreenAndMultiplePacksCanBeReorderedAndRemoved() {
         show()
         compose.onNodeWithTag("icon_pack_picker").assertDoesNotExist()
         compose.onNodeWithTag("icon_pack:system").assertIsOn().assertIsNotEnabled()

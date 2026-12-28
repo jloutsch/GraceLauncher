@@ -32,6 +32,8 @@ data class AppNotification(
     val canOpen: Boolean,
     val icon: Icon? = null,
     val silent: Boolean = false,
+    /** Do Not Disturb would keep this notification from interrupting. */
+    val blockedByDnd: Boolean = false,
     val originalTitle: String = title,
     val originalText: String = text,
     val actions: List<AppNotificationAction> = emptyList(),
@@ -77,6 +79,7 @@ internal fun stripSenderFromTitle(title: String, text: String): String {
 data class NotificationAppId(val packageName: String, val user: UserHandle)
 
 internal data class AppNotificationRanking(val visible: Boolean = true, val silent: Boolean = false,
+    val blockedByDnd: Boolean = false,
     val importance: Int = NotificationManager.IMPORTANCE_DEFAULT,
     val smartActions: List<Notification.Action> = emptyList(),
     val smartReplies: List<String> = emptyList()) {
@@ -219,7 +222,7 @@ internal class AppNotificationStore {
             if (!ranking.visible) null else {
                 val interactions = notificationInteractions(entry.actions, ranking, entry.allowSystemActions, entry.interactions)
                 val updated = entry.copy(interactions = interactions, display = entry.display.copy(
-                    silent = ranking.silent,
+                    silent = ranking.silent, blockedByDnd = ranking.blockedByDnd,
                     revision = if (entry.interactions.sameTargets(interactions)) entry.display.revision else ++revision,
                     actions = interactions.bindings.map { it.display }, suggestedReplies = interactions.suggestions,
                 ))

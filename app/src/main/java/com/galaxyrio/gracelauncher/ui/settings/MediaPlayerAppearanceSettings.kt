@@ -133,7 +133,7 @@ internal fun MediaPlayerAppearanceSettings(uiState: LauncherUiState, actions: La
         else SettingsSystemBarBackground.WallpaperWithBottomScrim
 
     CompositionLocalProvider(LocalSettingsSystemBarBackground provides { reportSystemBarBackground(systemBarBackground) }) {
-        SettingsPreviewScaffold(uiState, stringResource(R.string.settings_media_player), "media_appearance", back,
+        SettingsPreviewScaffold(uiState, stringResource(R.string.settings_media_appearance), "media_appearance", back,
             actions = { SettingsApplyAction(stringResource(R.string.save), enabled = enabled,
                 modifier = Modifier.testTag("media_style_apply"), onClick = ::saveAndExit) }) { padding ->
             val contentModifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()

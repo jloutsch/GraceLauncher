@@ -133,7 +133,8 @@ internal fun IconBadge(app: LauncherApp, badgeSize: Dp, modifier: Modifier = Mod
 
 @Composable
 fun AppIcon(app: LauncherApp, modifier: Modifier = Modifier, size: Dp = 38.dp, applyDisplaySize: Boolean = true,
-    display: IconDisplaySettings = IconDisplaySettings(), notificationCount: Int = 0) {
+    display: IconDisplaySettings = IconDisplaySettings(), notificationCount: Int = 0,
+    showNotificationCount: Boolean = LocalPopupGestureSettings.current.indicatorStyle.showCount) {
     val appearance = LocalLauncherAppearance.current
     val displaySize = size * if (applyDisplaySize) appearance.iconSize / 100f else 1f
     val style = display.style
@@ -151,7 +152,7 @@ fun AppIcon(app: LauncherApp, modifier: Modifier = Modifier, size: Dp = 38.dp, a
                 Box(Modifier.align(Alignment.Center).size(dotSize)) {
                     Box(Modifier.fillMaxSize().background(dotColor, display.dotOutlineShape()))
                     if (showBadge) IconBadge(app, (dotSize * 0.55f).coerceAtLeast(9.dp), Modifier.align(Alignment.BottomEnd))
-                    if (notificationCount > 0) NotificationDot(app, dotSize, notificationCount, Modifier.align(Alignment.TopEnd))
+                    if (notificationCount > 0) NotificationDot(app, dotSize, notificationCount, Modifier.align(Alignment.TopEnd), showNotificationCount)
                 }
             }
             appearance.themedIcons && app.monochromeIcon != null -> {
@@ -196,7 +197,8 @@ fun AppIcon(app: LauncherApp, modifier: Modifier = Modifier, size: Dp = 38.dp, a
         if (showBadge && style != IconDisplayStyle.Dot && style != IconDisplayStyle.Hidden) {
             IconBadge(app, displaySize * 0.42f, Modifier.align(Alignment.BottomEnd))
         }
-        if (notificationCount > 0 && style == IconDisplayStyle.Full) NotificationDot(app, displaySize, notificationCount, Modifier.align(Alignment.TopEnd))
+        if (notificationCount > 0 && style == IconDisplayStyle.Full) NotificationDot(app, displaySize, notificationCount,
+            Modifier.align(Alignment.TopEnd), showNotificationCount)
     }
 }
 
@@ -233,11 +235,7 @@ fun LauncherAppRow(
     val visible = if (app.shortcut == null && app.user == null) notifications else emptyList()
     val indicators = if (visible.isNotEmpty() && app.folderId == null) settings.notificationIndicators else emptySet()
     val previews = if (NotificationIndicator.Text in indicators || app.folderId != null) settings.previewNotifications(visible) else emptyList()
-    val badgeCount = when {
-        NotificationIndicator.Dot !in indicators -> 0
-        !settings.indicatorStyle.showCount -> 1
-        else -> visible.sumOf { it.badgeCount.coerceAtLeast(1).toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    }
+    val badgeCount = if (NotificationIndicator.Dot in indicators) visible.notificationBadgeCount(settings.indicatorStyle.showCount) else 0
     LauncherRow(
         rowKey = "app:${app.key}",
         label = app.label,

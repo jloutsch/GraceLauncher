@@ -34,17 +34,30 @@ import com.galaxyrio.gracelauncher.ui.components.labelRes
 
 @Composable
 internal fun GraceButtonSettingsScreen(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
-    home: Boolean = false, onAppearance: () -> Unit = {}, onChooseGesture: (GraceButtonGesture) -> Unit) {
+    home: Boolean, navigate: (SettingsPage) -> Unit, onChooseGesture: (GraceButtonGesture) -> Unit) {
     val settings = uiState.settings.gestureSettings(home)
     val gestures = if (home) listOf(GraceButtonGesture.SwipeUp, GraceButtonGesture.SwipeDown,
         GraceButtonGesture.DoubleTap, GraceButtonGesture.AlphabetDoubleTap) else GraceButtonGesture.buttonGestures
-    SettingsScaffold(stringResource(if (home) R.string.settings_gestures else R.string.settings_grace_button),
-        if (home) "settings_home_gestures" else "settings_grace_button_page", onBack,
-        actions = { if (!home) SettingsAppearanceAction(onAppearance) }) { padding ->
+    SettingsScaffold(stringResource(if (home) R.string.settings_gestures_haptics else R.string.settings_grace_button),
+        if (home) "settings_home_gestures" else "settings_grace_button_page", onBack) { padding ->
         SettingsList(padding) {
-            item { SettingsFeatureBanner(stringResource(if (home) R.string.home_gestures_enable else R.string.grace_button_enable), settings.enabled, "gestures_enabled") { value ->
-                actions.updateSettings { it.withGestureSettings(home) { settings -> settings.copy(enabled = value) } }
-            } }
+            item {
+                SettingsFeatureBanner(stringResource(if (home) R.string.settings_home_gestures_enable else R.string.grace_button_enable),
+                    settings.enabled, "gestures_enabled") { value ->
+                    actions.updateSettings { it.withGestureSettings(home) { current -> current.copy(enabled = value) } }
+                }
+            }
+            if (!home) {
+                item {
+                    SettingsActionItem(stringResource(R.string.settings_grace_button_appearance), null,
+                        0, 2, "settings_grace_button_appearance") { navigate(SettingsPage.GraceButtonAppearance) }
+                }
+                item {
+                    SettingsActionItem(stringResource(R.string.grace_button_position_size), null,
+                        1, 2, "settings_grace_button_position") { navigate(SettingsPage.GraceButtonPosition) }
+                }
+                item { SettingsHeading(stringResource(R.string.popup_gestures_heading)) }
+            }
             gestures.forEachIndexed { index, gesture ->
                 item {
                     val target = settings.target(gesture)
@@ -62,6 +75,33 @@ internal fun GraceButtonSettingsScreen(uiState: LauncherUiState, actions: Launch
                             }
                         }) { onChooseGesture(gesture) }
                 }
+            }
+            if (home) {
+                item { Spacer(Modifier.height(16.dp)) }
+                item {
+                    SettingsToggleItem(stringResource(R.string.settings_allow_haptics), stringResource(R.string.settings_allow_haptics_summary),
+                        uiState.settings.allowHapticFeedback, 0, 1, "allow_haptics") { value ->
+                        actions.updateSettings { it.copy(allowHapticFeedback = value) }
+                    }
+                }
+                item { SettingsHeading(stringResource(R.string.settings_advanced)) }
+                item {
+                    SettingsActionItem(stringResource(R.string.settings_gesture_recognition), stringResource(R.string.settings_gesture_recognition_summary),
+                        0, 2, "lab_open_gesture") { navigate(SettingsPage.LabGesture) }
+                }
+                item {
+                    SettingsActionItem(stringResource(R.string.lab_swipe_dismiss), stringResource(R.string.settings_dismiss_summary),
+                        1, 2, "lab_open_dismiss") { navigate(SettingsPage.LabDismiss) }
+                }
+                relatedSettings(navigate, SettingsPage.ShortcutsFolders to R.string.popups_title,
+                    SettingsPage.GraceButton to R.string.settings_grace_button)
+            } else {
+                item { SettingsHeading(stringResource(R.string.settings_advanced)) }
+                item {
+                    SettingsActionItem(stringResource(R.string.settings_grace_animation), null,
+                        0, 1, "lab_open_grace_button") { navigate(SettingsPage.LabGraceButton) }
+                }
+                relatedSettings(navigate, SettingsPage.Gestures to R.string.settings_gestures_haptics)
             }
         }
     }

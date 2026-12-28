@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +64,7 @@ import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
 import com.galaxyrio.gracelauncher.ui.theme.effectiveDisplay
 import com.galaxyrio.gracelauncher.ui.widgets.*
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -80,6 +80,7 @@ internal fun WidgetScreen(
     modifier: Modifier = Modifier,
     /** Fork: opens a stack's own editor. */
     onEditStack: (LauncherFolder) -> Unit = {},
+    stackGestures: AppRowGestures? = null,
 ) {
     val title = stringResource(R.string.widget_screen_title)
     val owner = remember(title) { widgetScreenOwner(title) }
@@ -120,7 +121,7 @@ internal fun WidgetScreen(
     val widgetStacks = uiState.folders.filter { it.isWidgetStack && it.key in byKey }.associateBy { it.key }
     val currentStackKeys by rememberUpdatedState(stacks.keys)
     val interactiveStackKeys by rememberUpdatedState(stacks.keys + widgetStacks.keys)
-    var expandedStacks by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val stackExpansion = LocalAppStackExpansion.current ?: remember { AppStackExpansion() }
     val widgetKeys = entries.filter { it.widget != null }.map { it.key }.toSet()
     val inputEnabled = enabled && !uiState.isLoadingSettings && !uiState.settingsLoadFailed
     val editable = inputEnabled && !uiState.settings.widgetScreen.editingLocked
@@ -214,13 +215,14 @@ internal fun WidgetScreen(
                     gapPx)
             }
         }
-        val stackIconSize = 40f * appearance.iconSize / 100f
+        val stackIconSize = LauncherRowIconSize.value * uiState.settings.listAppearance.appStack.iconPercent(appearance.iconSize) / 100f
         val stackColumns = appStackColumns((maxWidth - side * 2 - gap).value, stackIconSize)
         val expandAppStacks = uiState.settings.shortcutsFolders.expandAppStacks
         val stackRows = stacks.mapValues { (key, stack) ->
-            val count = uiState.popupItems(uiState.folderItem(stack), emptyList()).count { it.widget == null && uiState.findItem(it.key) != null }
+            val count = uiState.stackApps(stack).size
             // Fork: unless expanding is on, app stacks page instead, so they are one row plus page dots when they overflow.
-            val height = if (expandAppStacks) appStackHeight(appStackRows(count, stackColumns, key in expandedStacks), stackIconSize)
+            val height = if (expandAppStacks)
+                appStackHeight(appStackRows(count, stackColumns, stackExpansion.isOpen(AppStackSurface.WidgetScreen, key)), stackIconSize)
                 else pagedAppStackHeight(stackIconSize, paged = count > stackColumns)
             ceil((height + gap.value) / cellHeight.value).toInt().coerceAtLeast(1)
         }
@@ -235,15 +237,20 @@ internal fun WidgetScreen(
         }
         val resolved = remember(baseCells, stackRows) { expandWidgetStacks(baseCells, stackRows) }
         LaunchedEffect(resolved, entries, uiState.isLoadingSettings, uiState.settingsLoadFailed) {
-            if (!grid.busy) {
-                grid.synchronize(resolved)
-                if (!uiState.isLoadingSettings && !uiState.settingsLoadFailed &&
-                    baseCells.any { cell ->
-                        val saved = byKey[cell.key]?.grid
-                        saved == null || saved.column != cell.column || saved.row != cell.row ||
-                            saved.columns != cell.size.columns || saved.rows != cell.size.rows
-                    }) persist(resolved, null)
+            if (grid.busy) {
+                // A collapse during a drag must use the positions at release, including a just-dropped widget.
+                snapshotFlow { grid.busy }.first { !it }
+                val released = collapseWidgetStacks(grid.cells, currentStackKeys)
+                grid.synchronize(expandWidgetStacks(released, stackRows))
+                return@LaunchedEffect
             }
+            grid.synchronize(resolved)
+            if (!uiState.isLoadingSettings && !uiState.settingsLoadFailed &&
+                baseCells.any { cell ->
+                    val saved = byKey[cell.key]?.grid
+                    saved == null || saved.column != cell.column || saved.row != cell.row ||
+                        saved.columns != cell.size.columns || saved.rows != cell.size.rows
+                }) persist(resolved, null)
         }
         SideEffect { grid.configure(columns, widthPx, heightPx, origin, viewportPx, bottomPx, widgetKeys) }
         val hitCell by rememberUpdatedState<(Offset) -> WidgetGridCell?>({ pointer ->
@@ -377,7 +384,7 @@ internal fun WidgetScreen(
                                 if (dragging && entry.widget == null)
                                     drawRoundRect(dragBackground, cornerRadius = CornerRadius(16.dp.toPx()))
                             }
-                            .then(if (entry.widget == null && cell.key !in widgetStacks)
+                            .then(if (entry.widget == null && cell.key !in widgetStacks && cell.key !in stacks)
                                 Modifier.clip(RoundedCornerShape(16.dp)) else Modifier)) {
                             val stack = stacks[cell.key]
                             val widgetStack = widgetStacks[cell.key]
@@ -387,9 +394,8 @@ internal fun WidgetScreen(
                             else if (stack != null) AppStack(stack, uiState,
                                 onLaunch = { item, bounds -> actions.launchAppAt?.invoke(item, bounds) ?: onLaunchApp(item) },
                                 onDetails = onAppDetails, onEdit = { onEditStack(stack) },
-                                enabled = enabled && !grid.busy, gridManaged = true,
-                                expanded = cell.key in expandedStacks,
-                                onExpandedChange = { open -> expandedStacks = if (open) expandedStacks + cell.key else expandedStacks - cell.key },
+                                enabled = enabled && !grid.busy, surface = AppStackSurface.WidgetScreen,
+                                expansion = stackExpansion, gestures = stackGestures,
                                 modifier = Modifier.fillMaxWidth())
                             else if (entry.widget != null && hosted != null) {
                                 // Normal grid cells retain their previous inset externally; the

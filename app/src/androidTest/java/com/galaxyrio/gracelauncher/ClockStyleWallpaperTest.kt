@@ -15,9 +15,11 @@ class ClockStyleWallpaperTest {
     @get:Rule val compose = createAndroidComposeRule<SettingsActivity>()
 
     @Test fun standaloneEditorDisplaysTheSystemWallpaperInsideItsPreviewOnly() {
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings_category_themes").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("settings_category_themes").performClick()
-        compose.onNodeWithTag("settings_clock_style").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings_root").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_glance"))
+        compose.onNodeWithTag("settings_category_glance").performClick()
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_clock_style"))
+        compose.onNodeWithTag("settings_clock_style").performClick()
         compose.onNodeWithTag("clock_style_preview").assertIsDisplayed()
         SystemClock.sleep(350) // Wait for platform window animations, outside Compose's clock.
         compose.runOnIdle {
@@ -28,6 +30,7 @@ class ClockStyleWallpaperTest {
         val directory = requireNotNull(context.getExternalFilesDir("ui-verification")).also { it.mkdirs() }
         File(directory, "clock-style-real-wallpaper.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         // Exercise the same cutout with the taller two-line layout.
+        compose.onNodeWithTag("clock_region_heading:Primary").performClick()
         compose.onNodeWithTag("clock_style_controls").performScrollToNode(hasTestTag("clock_primary_lines:true"))
         compose.onNodeWithTag("clock_primary_lines:true", useUnmergedTree = true).performClick()
         compose.onNodeWithTag("clock_style_preview").assertIsDisplayed()
@@ -36,6 +39,6 @@ class ClockStyleWallpaperTest {
         File(directory, "clock-style-real-wallpaper-stacked.png").outputStream().use { stacked.compress(Bitmap.CompressFormat.PNG, 100, it) }
         compose.onNodeWithTag("settings_back").performClick()
         compose.onNodeWithTag("clock_unsaved_discard").performClick()
-        compose.onNodeWithTag("settings_themes").assertIsDisplayed()
+        compose.onNodeWithTag("settings_glance").assertIsDisplayed()
     }
 }

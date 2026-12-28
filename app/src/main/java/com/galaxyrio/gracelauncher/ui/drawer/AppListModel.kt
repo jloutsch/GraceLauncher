@@ -9,6 +9,8 @@ import com.galaxyrio.gracelauncher.data.AppListBlock
 import com.galaxyrio.gracelauncher.data.AppListLayout
 import com.galaxyrio.gracelauncher.data.CategoryIcon
 import com.galaxyrio.gracelauncher.data.CategoryPlacement
+import com.galaxyrio.gracelauncher.data.PrivateSpaceFolderId
+import com.galaxyrio.gracelauncher.data.WorkProfileFolderId
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -40,6 +42,32 @@ sealed interface DrawerItem {
     data object WorkStatus : DrawerItem {
         override val key = "work-profile-status"
         override val section = FolderSection
+    }
+}
+
+internal data class DrawerRow(val first: DrawerItem, val second: DrawerItem? = null)
+
+// An expanded profile's heading always stays on its own row, directly above its apps.
+private fun DrawerItem.canPair(): Boolean = when (this) {
+    is DrawerItem.App, is DrawerItem.PrivateApp -> true
+    is DrawerItem.Folder -> !folder.isAppStack && !folder.isWidgetStack &&
+        folder.id != WorkProfileFolderId && folder.id != PrivateSpaceFolderId
+    else -> false
+}
+
+private class DrawerLayout(items: List<DrawerItem>, dualColumn: Boolean) {
+    val sectionIndices = mutableMapOf<String, Int>()
+    val rows = buildList {
+        var index = 0
+        while (index < items.size) {
+            val first = items[index++]
+            if (first is DrawerItem.Header) sectionIndices[first.section] = size
+            val second = if (dualColumn && first.canPair()) items.getOrNull(index)?.takeIf {
+                it.section == first.section && it.canPair()
+            } else null
+            if (second != null) index++
+            add(DrawerRow(first, second))
+        }
     }
 }
 
@@ -133,11 +161,13 @@ class AppListModel(apps: List<LauncherApp>, folders: List<LauncherFolder> = empt
         .mapNotNull { activeCategories[it.section] }.associateBy(AppCategory::key)
     // Keep the rail in sync with every section, including launcher utilities.
     val letters: List<String> = items.filterIsInstance<DrawerItem.Header>().map { it.section }
-    private val sectionIndices = items.mapIndexedNotNull { index, item ->
-        (item as? DrawerItem.Header)?.let { it.section to index }
-    }.toMap()
+    private val single by lazy { DrawerLayout(items, false) }
+    private val paired by lazy { DrawerLayout(items, true) }
+    private fun layout(dualColumn: Boolean) = if (dualColumn) paired else single
+
+    internal fun rows(dualColumn: Boolean) = layout(dualColumn).rows
 
     /** Every index refers to the same complete list, even while other groups are hidden. */
-    fun indexOfSection(letter: String): Int =
-        sectionIndices[letter] ?: 0
+    fun indexOfSection(letter: String, dualColumn: Boolean = false): Int =
+        layout(dualColumn).sectionIndices[letter] ?: 0
 }

@@ -5,7 +5,12 @@ import org.json.JSONObject
 
 enum class PopupGesture(val id: String) { SwipeLeft("swipeLeft"), SwipeRight("swipeRight"), DoubleTap("doubleTap") }
 
-enum class PopupGestureScope { List, InsidePopup }
+enum class PopupGestureScope {
+    List, InsidePopup, AppStack;
+
+    val gestures: List<PopupGesture> get() = if (this == AppStack)
+        listOf(PopupGesture.SwipeLeft, PopupGesture.SwipeRight) else PopupGesture.entries
+}
 
 enum class PopupGestureAction(val id: String) {
     DismissFirstNotification("dismissFirstNotification"),

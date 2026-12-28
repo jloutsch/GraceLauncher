@@ -7,7 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
@@ -34,34 +33,8 @@ internal fun AdvancedSettings(onBack: () -> Unit,
     SettingsScaffold(stringResource(R.string.settings_advanced), "settings_advanced", onBack) { padding ->
         SettingsList(padding) {
             item { Spacer(Modifier.height(24.dp)) }
-            item { SettingsHeading(stringResource(R.string.settings_lab)) }
             item {
-                SettingsActionItem(stringResource(R.string.settings_screens), null, 0, 6, "lab_open_screens",
-                    leading = { LauncherIcon(LauncherSymbol.SplitscreenLandscape) }) {
-                    navigate(SettingsPage.Screens)
-                }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_grace_button), null, 1, 6, "lab_open_grace_button",
-                    leading = { Icon(painterResource(R.drawable.ic_grace_solid), null,
-                        Modifier.size(24.dp).graphicsLayer { scaleX = 5f / 3f; scaleY = 5f / 3f }) }) {
-                    navigate(SettingsPage.LabGraceButton)
-                }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.settings_gestures), null, 2, 6, "lab_open_gesture",
-                    leading = { LauncherIcon(LauncherSymbol.Gesture) }) { navigate(SettingsPage.LabGesture) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.lab_popup), null, 3, 6, "lab_open_popup",
-                    leading = { LauncherIcon(LauncherSymbol.Outbound) }) { navigate(SettingsPage.LabPopup) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.lab_swipe_dismiss), null, 4, 6, "lab_open_dismiss",
-                    leading = { LauncherIcon(LauncherSymbol.Delete) }) { navigate(SettingsPage.LabDismiss) }
-            }
-            item {
-                SettingsActionItem(stringResource(R.string.lab_accessibility), null, 5, 6, "lab_open_accessibility",
+                SettingsActionItem(stringResource(R.string.lab_accessibility), null, 0, 1, "lab_open_accessibility",
                     leading = { LauncherIcon(LauncherSymbol.Settings) }) { navigate(SettingsPage.LabAccessibility) }
             }
             item { SettingsHeading(stringResource(R.string.settings_debug)) }
@@ -74,6 +47,13 @@ internal fun AdvancedSettings(onBack: () -> Unit,
                 SettingsActionItem(stringResource(R.string.restart_launcher), null, 1, 2, "debug_restart_launcher",
                     leading = { LauncherIcon(LauncherSymbol.History2) }) { restartAfterRestore(context) }
             }
+            relatedSettings(navigate,
+                SettingsPage.Screens to R.string.desktop_page_behavior,
+                SettingsPage.LabGraceButton to R.string.settings_grace_animation,
+                SettingsPage.LabGesture to R.string.settings_gesture_tuning,
+                SettingsPage.LabPopup to R.string.settings_popup_tuning,
+                SettingsPage.LabDismiss to R.string.lab_swipe_dismiss,
+            )
         }
     }
 }
@@ -98,7 +78,7 @@ internal fun LabAccessibilitySettings(uiState: LauncherUiState, actions: Launche
 internal fun LabGraceButtonSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit) {
     val settings = uiState.settings.graceButton
     val defaults = remember { GraceButtonSettings() }
-    SettingsScaffold(stringResource(R.string.settings_grace_button), "lab_grace_button", onBack) { padding ->
+    SettingsScaffold(stringResource(R.string.settings_grace_animation), "lab_grace_button", onBack) { padding ->
         SettingsList(padding) {
             item {
                 SettingsFeatureBanner(stringResource(R.string.lab_animation), settings.animationsEnabled, "lab_animation_enabled") { value ->
@@ -125,7 +105,7 @@ internal fun LabGraceButtonSettings(uiState: LauncherUiState, actions: LauncherA
 internal fun LabGestureSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit) {
     val settings = uiState.settings.homeGestures
     val systemInterval = LocalViewConfiguration.current.doubleTapTimeoutMillis.toInt().coerceIn(150, 700)
-    SettingsScaffold(stringResource(R.string.settings_gestures), "lab_gesture", onBack) { padding ->
+    SettingsScaffold(stringResource(R.string.settings_gesture_recognition), "lab_gesture", onBack) { padding ->
         SettingsList(padding) {
             item { Spacer(Modifier.height(24.dp)) }
             item {
@@ -165,6 +145,14 @@ internal fun LabGestureSettings(uiState: LauncherUiState, actions: LauncherActio
                     actions.updateSettings { it.copy(homeGestures = it.homeGestures.copy(protectSwipeDown = enabled)) }
                 }
             }
+            item { Spacer(Modifier.height(24.dp)) }
+            item {
+                SettingsToggleItem(stringResource(R.string.lab_block_alphabet_back_swipe),
+                    stringResource(R.string.lab_block_alphabet_back_swipe_summary), settings.blockAlphabetBackSwipe,
+                    0, 1, "lab_block_alphabet_back_swipe") { enabled ->
+                    actions.updateSettings { it.copy(homeGestures = it.homeGestures.copy(blockAlphabetBackSwipe = enabled)) }
+                }
+            }
         }
     }
 }
@@ -173,7 +161,7 @@ internal fun LabGestureSettings(uiState: LauncherUiState, actions: LauncherActio
 internal fun LabPopupSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit) {
     val settings = uiState.settings.shortcutsFolders
     val defaults = remember { ShortcutsFoldersSettings() }
-    SettingsScaffold(stringResource(R.string.lab_popup), "lab_popup", onBack) { padding ->
+    SettingsScaffold(stringResource(R.string.settings_popup_swipe), "lab_popup", onBack) { padding ->
         SettingsList(padding) {
             item { Spacer(Modifier.height(24.dp)) }
             item {

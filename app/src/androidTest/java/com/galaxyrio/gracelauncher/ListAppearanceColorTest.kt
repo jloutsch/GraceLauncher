@@ -1,7 +1,10 @@
 package com.galaxyrio.gracelauncher
 
+import android.content.ComponentName
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -14,13 +17,22 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.galaxyrio.gracelauncher.data.IconColor
+import com.galaxyrio.gracelauncher.data.FontColorEntry
+import com.galaxyrio.gracelauncher.data.FontColors
+import com.galaxyrio.gracelauncher.data.LauncherApp
+import com.galaxyrio.gracelauncher.data.LauncherShortcut
 import com.galaxyrio.gracelauncher.data.ListAppearance
 import com.galaxyrio.gracelauncher.data.LauncherSettings
+import com.galaxyrio.gracelauncher.data.MaterialColorRole
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
+import com.galaxyrio.gracelauncher.ui.components.LauncherAppRow
+import com.galaxyrio.gracelauncher.ui.components.LocalListAppearance
+import com.galaxyrio.gracelauncher.ui.overlays.PopupAppRow
 import com.galaxyrio.gracelauncher.ui.settings.LauncherSettingsScreen
 import com.galaxyrio.gracelauncher.ui.settings.WallpaperEffectItem
 import com.galaxyrio.gracelauncher.ui.theme.GraceLauncherTheme
+import com.galaxyrio.gracelauncher.ui.theme.LocalWallpaperFontColor
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -31,12 +43,64 @@ class ListAppearanceColorTest {
     @get:Rule val compose = createComposeRule()
     private var state by mutableStateOf(LauncherUiState())
 
+    @Test fun changingListColorsOnlyTintsWallpaperRowsAndPopupLabelsFollowTheSurfaceTheme() {
+        val app = LauncherApp(ComponentName("fixture.colors", "Activity"), "App", null)
+        val shortcut = LauncherShortcut("compose", app.packageName, "Compose", null).asApp(app)
+        val fixed = IconColor(0xFFFF3355.toInt())
+        val savedId = "test-primary"
+        val palette = FontColors().let { colors -> colors.copy(entries = colors.entries.map {
+            if (it.id == FontColors.DefaultId) it.copy(color = fixed) else it
+        } + FontColorEntry(savedId, "Primary", IconColor(0, materialRole = MaterialColorRole.Primary))) }
+        var choice by mutableStateOf<IconColor?>(null)
+        var dark by mutableStateOf(false)
+        var onSurface = Color.Unspecified
+        var primary = Color.Unspecified
+        var wallpaper = Color.Unspecified
+        compose.setContent {
+            GraceLauncherTheme(darkTheme = dark, dynamicColor = false, fontColors = palette) {
+                onSurface = MaterialTheme.colorScheme.onSurface
+                primary = MaterialTheme.colorScheme.primary
+                wallpaper = LocalWallpaperFontColor.current
+                CompositionLocalProvider(LocalListAppearance provides ListAppearance(fontSize = 22, fontColor = choice)) {
+                    Column {
+                        LauncherAppRow(app, {}, {})
+                        Surface(color = MaterialTheme.colorScheme.surface) {
+                            Column {
+                                PopupAppRow(shortcut, folder = false, showNames = true, notification = null,
+                                    enabled = false, resolve = { null }, perform = { _, _ -> },
+                                    onOpenPopup = null, onLaunch = {}, onDetails = {})
+                                PopupAppRow(app, folder = true, showNames = true, notification = null,
+                                    enabled = false, resolve = { null }, perform = { _, _ -> },
+                                    onOpenPopup = null, onLaunch = {}, onDetails = {})
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (darkMode in listOf(false, true)) {
+            compose.runOnIdle { dark = darkMode }
+            for (color in listOf(null, fixed, IconColor(0, fontColorId = savedId))) {
+                compose.runOnIdle { choice = color }
+                val desktop = nodeText("app:${app.key}:label").layoutInput.style
+                assertEquals(when (color) { null -> wallpaper; fixed -> Color(fixed.argb); else -> primary }, desktop.color)
+                for (tag in listOf("shortcut:compose:label", "folder_app:${app.key}:label")) {
+                    val popup = nodeText(tag).layoutInput.style
+                    assertEquals(onSurface, popup.color)
+                    assertEquals(desktop.fontSize, popup.fontSize)
+                    assertEquals(desktop.fontFamily, popup.fontFamily)
+                }
+            }
+        }
+    }
+
     @Test fun listSymbolAndNameEditsLeaveNotificationTextIndependent() {
         val old = ListAppearance.decode("""{"fontId":"system","fontSize":20,"fontColor":{"argb":-1}}""")
         assertEquals(old.appNameText, old.notificationText)
         assertEquals(old.appNameText.copy(size = 18), old.symbolText)
         state = state.copy(settings = state.settings.copy(listAppearance = old))
-        showSettings("Themes")
+        showSettings("Root")
+        scrollTo("settings_category_applistsettings", "settings_list").performClick()
         scrollTo("settings_list_appearance", "settings_list").performClick()
 
         fun listControl(tag: String) = scrollTo(tag, "list_appearance_controls")
@@ -66,6 +130,8 @@ class ListAppearanceColorTest {
         assertEquals(saved, ListAppearance.decode(saved.encode()))
 
         compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_back").performClick()
+        scrollTo("settings_category_shortcutsfolders", "settings_list").performClick()
         scrollTo("settings_notification_appearance", "settings_list").performClick()
         val title = nodeText("app:list.preview.notifications/Sample:label").layoutInput
         assertEquals(30.sp, title.style.fontSize)
@@ -171,9 +237,9 @@ class ListAppearanceColorTest {
     @Test fun bothColorPickersSaveOnBackAndResetIndependently() {
         state = state.copy(settings = state.settings.copy(dimWallpaper = true,
             listAppearance = ListAppearance(wallpaperDimColor = IconColor(0xFF274B62.toInt()))))
-        showSettings("Themes")
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_list_appearance"))
-        compose.onNodeWithTag("settings_list_appearance").performClick()
+        showSettings("Root")
+        scrollTo("settings_category_applistsettings", "settings_list").performClick()
+        scrollTo("settings_list_appearance", "settings_list").performClick()
         scrollTo("list_font_color", "list_appearance_controls")
         compose.onNodeWithTag("list_font_color").performClick()
         compose.onNodeWithTag("list_appearance_preview").assertIsDisplayed()
@@ -184,8 +250,9 @@ class ListAppearanceColorTest {
         compose.onNodeWithTag("list_font_color").assertIsDisplayed()
         compose.runOnIdle { assertEquals(IconColor(0xFFFFCC00.toInt()), state.settings.listAppearance.fontColor) }
         compose.onNodeWithTag("settings_back").performClick()
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_wallpaper"))
-        compose.onNodeWithTag("settings_wallpaper").performClick()
+        compose.onNodeWithTag("settings_back").performClick()
+        scrollTo("settings_category_themes", "settings_list").performClick()
+        scrollTo("settings_wallpaper", "settings_list").performClick()
         scrollTo("settings_dim_wallpaper_color")
         compose.onNodeWithTag("settings_dim_wallpaper_color").performClick()
         compose.onNodeWithTag("icon_designer_color_reset").performScrollTo().performClick()

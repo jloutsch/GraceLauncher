@@ -47,7 +47,8 @@ internal fun listLabelStyle(
     text: ListTextAppearance = LocalListAppearance.current.appNameText,
 ): TextStyle {
     val wallpaper = LocalLauncherAppearance.current
-    val color = if (onWallpaper || text.color != null) resolvedFontColor(text.color, onWallpaper = onWallpaper)
+    // List color overrides belong to wallpaper rows; Surface-backed labels always use onSurface.
+    val color = if (onWallpaper) resolvedFontColor(text.color, onWallpaper = true)
         else MaterialTheme.colorScheme.onSurface
     return MaterialTheme.typography.bodyLarge.copy(fontFamily = rememberAppFontFamily(text.fontId),
         fontSize = text.size.sp, lineHeight = (text.size * 1.5f).sp, fontWeight = FontWeight.Normal,

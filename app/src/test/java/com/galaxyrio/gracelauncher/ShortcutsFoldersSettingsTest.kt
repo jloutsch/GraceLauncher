@@ -54,6 +54,14 @@ class ShortcutsFoldersSettingsTest {
         assertEquals(enabled, disabled.copy(enabled = true))
     }
 
+    @Test fun dndBlockedNotificationsHideOnlyWhenRequested() {
+        val settings = ShortcutsFoldersSettings()
+        assertTrue(settings.showsNotification(silent = false, expanded = false, blockedByDnd = true))
+        val hiding = settings.copy(hideDuringDnd = true)
+        assertFalse(hiding.showsNotification(silent = false, expanded = false, blockedByDnd = true))
+        assertTrue(hiding.showsNotification(silent = false, expanded = false, blockedByDnd = false))
+    }
+
     @Test fun defaultPreviewKeepsOnlyTheNewestNotification() {
         val newest = AppNotification("new", "one", "Title", "Body", 30, 1, true, true)
         val older = newest.copy(key = "old", packageName = "two", postedAt = 20)

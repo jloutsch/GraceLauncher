@@ -37,6 +37,19 @@ class AppStackTest {
         assertEquals(WidgetGridSize(2, 2), result.first { it.key == "widget" }.size)
     }
 
+    @Test fun partialRowsAlignWithoutReducingTheFullRowGap() {
+        fun row(mode: AppStackAlignment, count: Int) =
+            List(count) { appStackSlotX(280f, 40f, 5, count, it, mode) }
+        assertEquals(listOf(8f, 64f, 120f), row(AppStackAlignment.Left, 3))
+        assertEquals(listOf(120f, 176f, 232f), row(AppStackAlignment.Right, 3))
+        assertEquals(listOf(64f, 120f, 176f), row(AppStackAlignment.Center, 3))
+        assertEquals(listOf(8f, 120f, 232f), row(AppStackAlignment.Justify, 3))
+        assertEquals(listOf(120f), row(AppStackAlignment.Center, 1))
+        assertEquals(listOf(8f), row(AppStackAlignment.Justify, 1))
+        assertEquals(232f, appStackSlotX(280f, 40f, 5, 3, 2, AppStackAlignment.Left, toggle = true), .001f)
+        AppStackAlignment.entries.forEach { assertEquals(row(AppStackAlignment.Left, 5), row(it, 5)) }
+    }
+
     @Test fun expansionPushesLaterRowsAndCollapsingRestoresExactly() {
         val base = listOf(cell("above", 0, rows = 2), cell("stack", 2), cell("app", 3, 1), cell("second", 4), cell("below", 5))
         val expanded = expandWidgetStacks(base, mapOf("stack" to 3, "second" to 2))

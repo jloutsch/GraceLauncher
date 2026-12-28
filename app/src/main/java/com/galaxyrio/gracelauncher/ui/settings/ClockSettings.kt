@@ -35,7 +35,7 @@ internal fun ClockSettings(uiState: LauncherUiState, actions: LauncherActions, o
     AppSelectionSettings(
         uiState, actions, onBack, title = stringResource(R.string.settings_clock), tag = "clock",
         selectedKey = uiState.settings.clockAppKey, showDefault = true,
-        appBarActions = { SettingsAppearanceAction(onAppearance) },
+        appBarActions = { SettingsAppearanceAction(stringResource(R.string.glance_appearance), onAppearance) },
         description = stringResource(R.string.clock_choose_app_description),
         onSelect = { key -> actions.updateSettings { it.copy(clockAppKey = key) } },
         header = {

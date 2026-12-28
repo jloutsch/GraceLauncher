@@ -46,7 +46,10 @@ import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.weather.WeatherAttribution
 
 @Composable
-internal fun WeatherSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit, onChooseApp: () -> Unit = {}) {
+internal fun WeatherSettings(
+    uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit, onChooseApp: () -> Unit = {},
+    navigate: ((SettingsPage) -> Unit)? = null,
+) {
     val settings = uiState.settings
     val connection = settings.weatherConnection
     val gadgetbridge = connection.mode == WeatherConnectionMode.Gadgetbridge
@@ -203,6 +206,8 @@ internal fun WeatherSettings(uiState: LauncherUiState, actions: LauncherActions,
                 item { SettingsHeading(stringResource(R.string.weather_settings_attribution)) }
                 item { WeatherAttribution(weather.snapshot, Modifier.padding(horizontal = 4.dp, vertical = 12.dp)) }
             }
+            if (navigate != null) relatedSettings(navigate, SettingsPage.Glance to R.string.settings_glance,
+                SettingsPage.AgendaAppearance to R.string.settings_agenda_panel)
         }
     }
 }

@@ -250,7 +250,7 @@ data class LauncherUiState(
     fun ownNotificationsFor(app: LauncherApp, expanded: Boolean, includeHidden: Boolean = false): List<AppNotification> =
         if (app.shortcut != null || app.user != null || app.folderId != null) emptyList()
         else notifications[app.packageName].orEmpty().filter {
-            includeHidden || settings.shortcutsFolders.showsNotification(it.silent, expanded)
+            includeHidden || settings.shortcutsFolders.showsNotification(it.silent, expanded, it.blockedByDnd)
         }
 
     /** An outer row previews its own notifications and those of the apps shown inside it. */

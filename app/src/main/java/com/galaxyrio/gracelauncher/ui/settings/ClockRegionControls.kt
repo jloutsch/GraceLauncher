@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
@@ -64,7 +65,8 @@ internal fun LazyListScope.clockRegionSettings(
     fun group(region: ClockRegion, controls: List<ClockControl>) {
         val expanded = region.name in expandedGroups
         clockSetting("clock_region_heading:$region") {
-            ClockGroupHeading(region.label(), expanded, enabled, "clock_region_heading:$region") { onToggleGroup(region.name) }
+            ClockGroupHeading(region.label(), expanded, enabled, "clock_region_heading:$region",
+                summary = if (expanded) null else regions.contentSummary(region)) { onToggleGroup(region.name) }
         }
         if (expanded) controls.forEachIndexed { index, control ->
             clockSetting("clock_region:$region:${control.key}") { control.content(index, controls.size) }
@@ -90,6 +92,13 @@ internal fun LazyListScope.clockRegionSettings(
                 ClockBatteryChoices(regions.battery.normalized(), enabled, "${prefix}_battery_content") { transform ->
                     onChange { current -> current.copy(battery = transform(current.battery.normalized())) }
                 }
+            }
+        },
+        ClockControl("battery_status_colors") { index, count ->
+            SettingsToggleItem(stringResource(R.string.clock_battery_status_colors),
+                stringResource(R.string.clock_battery_status_colors_summary), regions.battery.statusColors,
+                index, count, "${prefix}_battery_status_colors", enabled = enabled) { value ->
+                onChange { current -> current.copy(battery = current.battery.copy(statusColors = value)) }
             }
         },
     )
@@ -458,7 +467,21 @@ internal fun LazyListScope.clockRegionSettings(
 }
 
 @Composable
-private fun ClockGroupHeading(title: String, expanded: Boolean, enabled: Boolean, tag: String, onToggle: () -> Unit) {
+internal fun ClockRegions.contentSummary(region: ClockRegion): String {
+    val labels = when (region) {
+        ClockRegion.Primary -> listOfNotNull(primary?.label())
+        ClockRegion.Secondary -> (secondary.leftItems + secondary.rightItems).map { it.label() }
+        ClockRegion.Tertiary -> (tertiary.leftItems + tertiary.rightItems).map { it.label() }
+        ClockRegion.Agenda -> agenda.visibleFields.map { it.label() }
+        ClockRegion.Task -> tasks.visibleFields.map { it.label() }
+    }
+    return if (labels.isEmpty()) stringResource(R.string.glance_empty_region) else labels.joinToString(" · ")
+}
+
+@Composable
+internal fun ClockGroupHeading(
+    title: String, expanded: Boolean, enabled: Boolean, tag: String, summary: String? = null, onToggle: () -> Unit,
+) {
     val angle by animateFloatAsState(if (expanded) 180f else 0f,
         MaterialTheme.motionScheme.fastSpatialSpec(), label = "clockGroupChevron")
     val action = stringResource(if (expanded) R.string.clock_collapse_group else R.string.clock_expand_group)
@@ -467,7 +490,11 @@ private fun ClockGroupHeading(title: String, expanded: Boolean, enabled: Boolean
         .clickable(enabled = enabled, role = Role.Button, onClickLabel = action, onClick = onToggle)
         .heightIn(min = 40.dp).padding(start = 4.dp, end = 8.dp).testTag(tag)
         .semantics { heading(); stateDescription = state }, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            if (summary != null) Text(summary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Icon(painterResource(R.drawable.ms_expand_more), contentDescription = null,
             modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle }, tint = MaterialTheme.colorScheme.primary)
     }

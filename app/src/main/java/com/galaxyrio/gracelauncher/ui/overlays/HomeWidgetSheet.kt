@@ -77,7 +77,7 @@ internal fun HomeWidgetSheet(uiState: LauncherUiState, actions: LauncherActions,
             WidgetAction(LauncherSymbol.Edit, stringResource(R.string.widget_configuration)) { onChange(null); actions.configureWidget() }
             WidgetAction(LauncherSymbol.Delete, stringResource(R.string.widget_remove)) { onChange(null); actions.removeWidget() }
         } else {
-            WidgetAction(LauncherSymbol.Clock, stringResource(R.string.settings_clock_style), arrow = true) { navigate("ClockStyle") }
+            WidgetAction(LauncherSymbol.Clock, stringResource(R.string.settings_glance), arrow = true) { navigate("Glance") }
             WidgetAction(LauncherSymbol.Calendar, stringResource(R.string.widget_calendar),
                 stringResource(R.string.settings_calendar_agenda_summary), arrow = true) { navigate("Calendar") }
             WidgetAction(LauncherSymbol.Weather, stringResource(R.string.settings_weather), arrow = true) { navigate("Weather") }

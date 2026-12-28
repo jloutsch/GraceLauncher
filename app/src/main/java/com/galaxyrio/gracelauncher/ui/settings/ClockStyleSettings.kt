@@ -104,7 +104,7 @@ import kotlinx.coroutines.launch
 
 private val ClockStyleDraftSaver = Saver<ClockStyle, String>(save = { it.encode() }, restore = { ClockStyle.decode(it) })
 
-private enum class ClockEditorPage { Presets, Style, Color }
+internal enum class ClockEditorPage { Presets, Style, Color }
 private enum class ClockContentPage { Agenda, Weather, Task }
 
 private val ClockColorGroups = listOf(
@@ -118,9 +118,12 @@ private val ClockColorGroups = listOf(
 )
 
 @Composable
-internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
+internal fun ClockStyleSettings(
+    uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
+    initialPage: ClockEditorPage = ClockEditorPage.Style, onManageFonts: () -> Unit,
     /** Fork: opened from settings search, so the searched row is not hidden in a collapsed group. */
-    expandAllGroups: Boolean = false, onManageFonts: () -> Unit) {
+    expandAllGroups: Boolean = false,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val presetContent = rememberClockPresetPreviewContent()
@@ -132,9 +135,9 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
     }
     var baseline by rememberSaveable(stateSaver = ClockStyleDraftSaver) { mutableStateOf(draft) }
     var confirmExit by rememberSaveable { mutableStateOf(false) }
-    var page by rememberSaveable { mutableStateOf(ClockEditorPage.Style) }
+    var page by rememberSaveable { mutableStateOf(initialPage) }
     // Expansion belongs to this editor visit, not the saved widget configuration.
-    var expandedGroups by remember {
+    var expandedGroups by rememberSaveable {
         mutableStateOf(if (expandAllGroups) ClockRegion.entries.map { it.name }.toSet() + "Layout" else emptySet())
     }
     var presetLayout by rememberSaveable {
@@ -240,7 +243,7 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
     if (confirmExit) AlertDialog(
         onDismissRequest = { if (!saving) confirmExit = false },
         title = { Text(stringResource(R.string.icon_designer_unsaved_title)) },
-        text = { Text(stringResource(R.string.clock_unsaved_message)) },
+        text = { Text(stringResource(R.string.glance_unsaved_message)) },
         confirmButton = {
             TextButton(onClick = ::saveAndExit, enabled = enabled, modifier = Modifier.testTag("clock_unsaved_save")) {
                 Text(stringResource(R.string.save))
@@ -299,7 +302,7 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
         else SettingsSystemBarBackground.WallpaperWithBottomScrim
     // Keep the scaffold transparent; only system icon contrast follows the displayed background.
     CompositionLocalProvider(LocalSettingsSystemBarBackground provides { reportSystemBarBackground(systemBarBackground) }) {
-        SettingsPreviewScaffold(uiState, stringResource(R.string.settings_clock_style), "settings_clock_style_editor",
+        SettingsPreviewScaffold(uiState, stringResource(R.string.glance_appearance), "settings_clock_style_editor",
             back,
             actions = {
                 SettingsApplyAction(
@@ -332,6 +335,16 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
                             contentPadding = PaddingValues(bottom = 96.dp + LocalSettingsBottomInset.current),
                             userScrollEnabled = !saving && displayed == page,
                         ) {
+                            item("clock_preset_layout") {
+                                SettingsActionItem(stringResource(R.string.clock_layout_section),
+                                    stringResource(R.string.glance_layout_summary), 0, 1, "clock_preset_layout",
+                                    enabled = pageEnabled) {
+                                    // With the region groups collapsed, Layout follows the five region headings.
+                                    expandedGroups = setOf("Layout")
+                                    styleListState.requestScrollToItem(ClockRegion.entries.size)
+                                    page = ClockEditorPage.Style
+                                }
+                            }
                             clockPresetRows(draft, ClockLayout.entries.filter { !it.allowsCustomFont },
                                 presetContent, presetAppearance, pageEnabled, selectedLayout = presetLayout) { layout ->
                                 draft = draft.selectPreset(layout)
@@ -361,6 +374,10 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
                                 if (controlsPage == ClockEditorPage.Color) {
                                     ClockColorsPane(draft, uiState.settings.fontColors, editingColor, colorsListState,
                                         controlsEnabled, onOpenColor = { editingColor = it },
+                                        onFont = { region ->
+                                            if (region == ClockRegion.Primary) editingFont = regions.primary
+                                            else editingRegionFont = region
+                                        },
                                         onChange = { part, color -> draft = draft.copy(colors =
                                             if (color == null) draft.colors - part else draft.colors + (part to color)) },
                                         onCloseColor = { editingColor = null }, modifier = paneModifier)
@@ -476,10 +493,12 @@ private fun ClockColorsPane(
     listState: LazyListState,
     enabled: Boolean,
     onOpenColor: (ClockColorPart) -> Unit,
+    onFont: (ClockRegion) -> Unit,
     onChange: (ClockColorPart, IconColor?) -> Unit,
     onCloseColor: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var fontsExpanded by rememberSaveable { mutableStateOf(false) }
     val heroSpec = MaterialTheme.motionScheme.slowSpatialSpec<Rect>()
     val heroBounds = remember(heroSpec) { BoundsTransform { _, _ -> heroSpec } }
     val shape = ListItemDefaults.segmentedShapes(0, 1).shape
@@ -507,6 +526,24 @@ private fun ClockColorsPane(
                 contentPadding = PaddingValues(bottom = 96.dp + LocalSettingsBottomInset.current),
                 userScrollEnabled = contentEnabled,
             ) {
+                val regions = style.resolvedRegions()
+                val fontRegions = regions.regionOrder.filter {
+                    when (it) {
+                        ClockRegion.Primary -> regions.primary != null
+                        ClockRegion.Secondary -> regions.secondary.selected.isNotEmpty()
+                        ClockRegion.Tertiary -> regions.tertiary.selected.isNotEmpty()
+                        ClockRegion.Agenda -> regions.agenda.selected.isNotEmpty()
+                        ClockRegion.Task -> regions.tasks.selected.isNotEmpty()
+                    }
+                }
+                if (fontRegions.isNotEmpty()) item("clock_fonts_heading") {
+                    ClockGroupHeading(stringResource(R.string.glance_fonts_by_region), fontsExpanded,
+                        contentEnabled, "clock_fonts_heading") { fontsExpanded = !fontsExpanded }
+                }
+                if (fontsExpanded) itemsIndexed(fontRegions, key = { _, region -> "clock_fonts:$region" }) { index, region ->
+                    SettingsActionItem(region.label(), regions.contentSummary(region), index, fontRegions.size,
+                        "clock_fonts:$region", enabled = contentEnabled) { onFont(region) }
+                }
                 ClockColorGroups.forEach { (title, parts) ->
                     item("clock_color_heading:${parts.first().name}") { SettingsHeading(stringResource(title)) }
                     itemsIndexed(parts, key = { _, part -> part.name }) { index, part ->
@@ -604,19 +641,36 @@ private fun ClockStylePreview(
     boundsTransform: BoundsTransform,
     modifier: Modifier = Modifier,
 ) {
+    val maximumPreviewHeight = (LocalConfiguration.current.screenHeightDp.dp * .45f).coerceIn(168.dp, 320.dp)
+    val minimumPreviewHeight = minOf(maximumPreviewHeight,
+        if (style.resolvedRegions().let { it.primary == ClockElement.Clock && it.stackedClock }) 232.dp else 168.dp)
+    GlancePreview(uiState, draft = style, modifier = modifier.fillMaxWidth().testTag("clock_style_preview")
+        .animateBounds(
+            lookaheadScope = lookaheadScope,
+            modifier = Modifier.heightIn(min = minimumPreviewHeight, max = maximumPreviewHeight),
+            boundsTransform = boundsTransform,
+        ))
+}
+
+/** The overview reflects the home screen. Only the draft editor fills missing data with examples. */
+@Composable
+internal fun GlancePreview(uiState: LauncherUiState, modifier: Modifier, draft: ClockStyle? = null) {
+    val settings = uiState.settings
+    val editing = draft != null
     val appearance = rememberLauncherAppearance(uiState.textMode, uiState.themedIcons, uiState.settings.iconDesign?.design?.iconSize ?: 100)
     val now by produceState(Instant.now()) {
         while (true) { value = Instant.now(); delay(60_000 - System.currentTimeMillis() % 60_000) }
     }
-    val sampleEvent = ScheduleEvent(
-        id = -1L, title = stringResource(R.string.clock_agenda_preview_title),
-        startsAt = now.plusSeconds(3600), endsAt = now.plusSeconds(7200), isAllDay = false,
-        location = stringResource(R.string.clock_agenda_preview_location),
-        calendarColor = MaterialTheme.colorScheme.primary.toArgb(),
-        calendarName = stringResource(R.string.clock_agenda_preview_calendar),
-    )
-    val events = visibleAgendaEvents(uiState.events, now, 0,
-        deprioritizeAllDay = uiState.settings.calendar.deprioritizeAllDay).ifEmpty {
+    val events = if (!editing && !settings.calendarAgenda) emptyList() else visibleAgendaEvents(uiState.events, now, 0,
+        deprioritizeAllDay = settings.calendar.deprioritizeAllDay).ifEmpty {
+        if (!editing) return@ifEmpty emptyList()
+        val sampleEvent = ScheduleEvent(
+            id = -1L, title = stringResource(R.string.clock_agenda_preview_title),
+            startsAt = now.plusSeconds(3600), endsAt = now.plusSeconds(7200), isAllDay = false,
+            location = stringResource(R.string.clock_agenda_preview_location),
+            calendarColor = MaterialTheme.colorScheme.primary.toArgb(),
+            calendarName = stringResource(R.string.clock_agenda_preview_calendar),
+        )
         List(9) { index -> sampleEvent.copy(
             id = -(index + 1L),
             title = if (index == 0) sampleEvent.title else stringResource(R.string.clock_agenda_preview_event, index + 1),
@@ -625,18 +679,20 @@ private fun ClockStylePreview(
         ) }
     }
     val zone = ZoneId.systemDefault()
-    val sampleTask = TaskItem(
-        id = -1L, title = stringResource(R.string.clock_task_preview_title),
-        dueAt = now.plusSeconds(3600), startsAt = now.minusSeconds(3600),
-        notes = stringResource(R.string.clock_task_preview_notes), priority = TaskPriority.Medium,
-        listName = stringResource(R.string.clock_task_preview_list), listColor = MaterialTheme.colorScheme.primary.toArgb(),
-    )
     val tasks = uiState.tasks.tasks.ifEmpty {
+        if (!editing) return@ifEmpty emptyList()
+        val sampleTask = TaskItem(
+            id = -1L, title = stringResource(R.string.clock_task_preview_title),
+            dueAt = now.plusSeconds(3600), startsAt = now.minusSeconds(3600),
+            notes = stringResource(R.string.clock_task_preview_notes), priority = TaskPriority.Medium,
+            listName = stringResource(R.string.clock_task_preview_list), listColor = MaterialTheme.colorScheme.primary.toArgb(),
+        )
         List(9) { index -> sampleTask.copy(id = -(index + 1L),
             title = if (index == 0) sampleTask.title else stringResource(R.string.clock_task_preview_task, index + 1),
             dueAt = now.plusSeconds(3600 + index * 7200L)) }
     }
-    val weatherSnapshot = uiState.weather.snapshot ?: WeatherSnapshot(
+    val weatherSnapshot = if (!editing) uiState.weather.snapshot.takeIf { settings.weatherEnabled }
+    else uiState.weather.snapshot ?: WeatherSnapshot(
         location = WeatherLocation("preview", stringResource(R.string.clock_weather_preview_location), zone),
         current = WeatherCurrent(
             WeatherTemperature(22.0, "c"), WeatherCondition.Clear, true, stringResource(R.string.weather_clear),
@@ -649,32 +705,25 @@ private fun ClockStylePreview(
             WeatherTemperature(17.0, "c"), WeatherCondition.Clear, null)),
         updatedAt = now, attribution = "",
     )
-    val maximumPreviewHeight = (LocalConfiguration.current.screenHeightDp.dp * .45f).coerceIn(168.dp, 320.dp)
-    val minimumPreviewHeight = minOf(maximumPreviewHeight,
-        if (style.resolvedRegions().let { it.primary == ClockElement.Clock && it.stackedClock }) 232.dp else 168.dp)
-    Box(modifier.fillMaxWidth().testTag("clock_style_preview")
-        .animateBounds(
-            lookaheadScope = lookaheadScope,
-            modifier = Modifier.heightIn(min = minimumPreviewHeight, max = maximumPreviewHeight),
-            boundsTransform = boundsTransform,
-        ).clipToBounds(), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.clipToBounds(), contentAlignment = Alignment.CenterStart) {
         CompositionLocalProvider(LocalFontShadowEnabled provides true, LocalLauncherAppearance provides appearance) {
             MaterialTheme(typography = LocalLauncherTypography.current) {
                 Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                     HomeClockHeader(
                         now = now, event = events.firstOrNull(), onDateClick = {}, onClockClick = {}, agendaEvents = events,
-                        tasks = tasks, showTasks = true,
-                        taskPreferences = uiState.settings.calendar.tasksOrg,
-                        taskDaysAhead = uiState.settings.calendar.daysAhead,
-                        showBattery = true, clockStyle = style,
-                        showClock = true, showCalendar = true,
-                        calendarAboveClock = uiState.settings.calendarAboveClock,
-                        deprioritizeAllDay = uiState.settings.calendar.deprioritizeAllDay,
-                        weather = weatherSnapshot.current,
+                        tasks = tasks, showTasks = editing || settings.calendar.tasksOrg.enabled,
+                        taskPreferences = settings.calendar.tasksOrg,
+                        taskDaysAhead = settings.calendar.daysAhead,
+                        showBattery = true, clockStyle = draft ?: settings.clockStyle,
+                        showClock = editing || settings.clockEnabled, showCalendar = editing || settings.calendarAgenda,
+                        calendarAboveClock = settings.calendarAboveClock,
+                        deprioritizeAllDay = settings.calendar.deprioritizeAllDay,
+                        weather = weatherSnapshot?.current,
                         weatherSnapshot = weatherSnapshot,
                         modifier = Modifier.fillMaxWidth().padding(
                             horizontal = uiState.settings.listAppearance.horizontalPadding, vertical = 12.dp),
-                        interactive = false, clockTag = "clock_style_preview_text", dateTag = "clock_style_preview_date",
+                        interactive = false, clockTag = if (editing) "clock_style_preview_text" else "glance_preview_text",
+                        dateTag = if (editing) "clock_style_preview_date" else "glance_preview_date",
                     )
                 }
             }

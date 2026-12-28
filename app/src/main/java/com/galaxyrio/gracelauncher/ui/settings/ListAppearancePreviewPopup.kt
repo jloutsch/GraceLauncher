@@ -121,18 +121,14 @@ internal data class ListAppearancePreviewContent(
 )
 
 @Composable
-internal fun rememberListAppearancePreviewContent(uiState: LauncherUiState, state: ListAppearancePreviewState): ListAppearancePreviewContent {
-    val folderName = stringResource(R.string.list_preview_folder)
-    val title = stringResource(R.string.list_preview_notification_title)
-    val text = stringResource(R.string.list_preview_notification_text)
-    val markRead = stringResource(R.string.list_preview_mark_read)
+internal fun rememberPreviewApps(uiState: LauncherUiState): List<LauncherApp> {
     val candidates = remember(uiState.apps, uiState.effectiveHiddenAppKeys) {
         uiState.apps.filter {
             it.folderId == null && it.shortcut == null && it.user == null && !it.isLauncherSettings &&
                 !it.isPrivateSpace && !it.isWorkProfile && !it.isArchived && it.key !in uiState.effectiveHiddenAppKeys && it.icon != null
         }.distinctBy(LauncherApp::packageName)
     }
-    val sources = if (candidates.isEmpty()) {
+    return if (candidates.isEmpty()) {
         // Use the launcher's actual icon while the installed-app artwork is still loading.
         val context = LocalContext.current
         val appName = stringResource(R.string.app_name)
@@ -142,6 +138,15 @@ internal fun rememberListAppearancePreviewContent(uiState: LauncherUiState, stat
                 originalIconColor = IconDominantColor.of(bitmap)))
         }
     } else candidates
+}
+
+@Composable
+internal fun rememberListAppearancePreviewContent(uiState: LauncherUiState, state: ListAppearancePreviewState): ListAppearancePreviewContent {
+    val folderName = stringResource(R.string.list_preview_folder)
+    val title = stringResource(R.string.list_preview_notification_title)
+    val text = stringResource(R.string.list_preview_notification_text)
+    val markRead = stringResource(R.string.list_preview_mark_read)
+    val sources = rememberPreviewApps(uiState)
     val content = remember(state, sources, folderName, title, text, markRead) {
         // Preserve the real app's complete rendered artwork, monochrome data and display overrides.
         // Separate sample identities keep the two notification scenarios independent.

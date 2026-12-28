@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
 import com.galaxyrio.gracelauncher.data.IconDisplaySettings
+import com.galaxyrio.gracelauncher.data.IconDesign
 import com.galaxyrio.gracelauncher.data.LauncherApp
 import com.galaxyrio.gracelauncher.data.WallpaperTextMode
 import com.galaxyrio.gracelauncher.data.IconColor
@@ -62,17 +64,19 @@ fun rememberLauncherAppearance(mode: WallpaperTextMode, themedIcons: Boolean, ic
     return LauncherAppearance(
         darkText = text.luminance() < 0.5f,
         themedIcons = themedIcons,
-        iconSize = iconSize.coerceIn(80, 150),
+        iconSize = iconSize.coerceIn(IconDesign.IconSizeRange),
         iconDisplay = iconDisplay,
         textColor = text,
         textShadow = resolvedFontShadow().shadow,
     )
 }
 
-data class LauncherBatteryState(val percent: Int, val isCharging: Boolean)
-
-@Composable
-fun rememberBatteryPercent(): Int? = rememberBatteryState()?.percent
+data class LauncherBatteryState(
+    val percent: Int,
+    val isCharging: Boolean,
+    val isLow: Boolean = false,
+    val isPowerSave: Boolean = false,
+)
 
 /** Read level and charging status together so a plug change updates the icon at the same level. */
 @Composable
@@ -80,8 +84,12 @@ fun rememberBatteryState(): LauncherBatteryState? {
     val context = LocalContext.current
     var battery by remember(context) { mutableStateOf<LauncherBatteryState?>(null) }
     DisposableEffect(context) {
-        fun update(intent: Intent?) {
-            if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return
+        val power = context.getSystemService(PowerManager::class.java)
+        // Power saver changes arrive on their own broadcast, so keep the last battery update around.
+        var lastBattery: Intent? = null
+        fun update(received: Intent?) {
+            if (received?.action == Intent.ACTION_BATTERY_CHANGED) lastBattery = received
+            val intent = lastBattery ?: return
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
@@ -90,6 +98,8 @@ fun rememberBatteryState(): LauncherBatteryState? {
                 percent = (100L * level / scale).coerceIn(0L, 100L).toInt(),
                 isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                     (status == BatteryManager.BATTERY_STATUS_FULL && plugged),
+                isLow = intent.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW, false),
+                isPowerSave = power?.isPowerSaveMode == true,
             ) else null
         }
         val receiver = object : BroadcastReceiver() {
@@ -97,8 +107,8 @@ fun rememberBatteryState(): LauncherBatteryState? {
                 update(intent)
             }
         }
-        update(ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-            ContextCompat.RECEIVER_EXPORTED))
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply { addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) }
+        update(ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED))
         onDispose { context.unregisterReceiver(receiver) }
     }
     return battery

@@ -20,6 +20,57 @@ class AppManagementSettingsTest {
     @get:Rule val compose = createComposeRule()
     private val apps = listOf("Alpha", "Beta").map { LauncherApp(ComponentName("test.${it.lowercase()}", "Activity"), it, null) }
 
+    private fun setting(tag: String): SemanticsNodeInteraction {
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
+        return compose.onNodeWithTag(tag)
+    }
+
+    @Test fun homeNameTogglePreservesAppListVisibilityAndLinksToPreview() {
+        var state by mutableStateOf(LauncherUiState(isLoadingApps = false))
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherSettingsScreen(state, LauncherActions(updateSettings = { state = state.copy(settings = it(state.settings)) }),
+                    onBack = {}, initialPage = "HomeScreen")
+            }
+        }
+        setting("home_show_names").assertIsOn().performClick()
+        setting("home_names_in_folders").assertIsOff().performClick()
+        compose.runOnIdle {
+            assertEquals(AppNameVisibility.AppList, state.settings.listAppearance.names)
+            assertTrue(state.settings.listAppearance.applyNameVisibilityToFolders)
+        }
+        setting("related_listappearance").performClick()
+        compose.onNodeWithTag("list_appearance_controls").performScrollToNode(hasTestTag("list_names_home"))
+        compose.onNodeWithTag("list_names_home").assertIsOff()
+        compose.onNodeWithTag("list_names_app_list").assertIsOn().performClick()
+        compose.onNodeWithTag("settings_back").performClick()
+        setting("home_show_names").assertIsOff().performClick()
+        compose.runOnIdle { assertEquals(AppNameVisibility.Favorites, state.settings.listAppearance.names) }
+    }
+
+    @Test fun hiddenSelectionsSurviveVisitingRelatedSettingsWithoutSaving() {
+        var saved: Set<String>? = null
+        val state = LauncherUiState(apps = apps, isLoadingApps = false)
+        compose.setContent {
+            GraceLauncherTheme(dynamicColor = false) {
+                LauncherSettingsScreen(state, LauncherActions(setHiddenApps = { saved = it }),
+                    onBack = {}, initialPage = "HiddenApps")
+            }
+        }
+        val appTag = "hidden_app:${apps.first().key}"
+        setting(appTag).performClick()
+        setting("hidden_apps_search_settings").performClick()
+        compose.onNodeWithTag("settings_search").assertExists()
+        compose.onNodeWithTag("settings_back").performClick()
+        setting("hidden_apps_groups_settings").performClick()
+        compose.onNodeWithTag("settings_groups").assertExists()
+        compose.onNodeWithTag("settings_back").performClick()
+        setting(appTag).assertIsOn()
+        compose.runOnIdle { assertNull(saved) }
+        compose.onNodeWithTag("hidden_apps_save").performClick()
+        compose.runOnIdle { assertEquals(setOf(apps.first().key), saved) }
+    }
+
     @Test fun hiddenListLocksFolderSourcesAndSaveDoesNotConvertThemIntoManualHides() {
         val folder = LauncherFolder("one", "One", apps.map { it.key }, FolderPlacement.None, autoHideApps = true)
         var state by mutableStateOf(LauncherUiState(apps = apps, isLoadingApps = false,
@@ -30,7 +81,7 @@ class AppManagementSettingsTest {
                     onBack = {}, initialPage = "HiddenApps")
             }
         }
-        apps.forEach { compose.onNodeWithTag("hidden_app:${it.key}").assertIsOn().assertIsNotEnabled() }
+        apps.forEach { setting("hidden_app:${it.key}").assertIsOn().assertIsNotEnabled() }
         compose.onNodeWithTag("hidden_apps_save").performClick()
         compose.runOnIdle {
             assertEquals(setOf(apps[0].key), state.hiddenAppKeys)
@@ -46,9 +97,10 @@ class AppManagementSettingsTest {
         compose.setContent {
             GraceLauncherTheme(dynamicColor = false) {
                 LauncherSettingsScreen(state, LauncherActions(updateSettings = { state = state.copy(settings = it(state.settings)) }),
-                    onBack = {}, initialPage = "Themes")
+                    onBack = {})
             }
         }
+        setting("settings_category_themes").performClick()
         compose.onNodeWithTag("settings_palette_style").performScrollTo()
         val dynamic = compose.onNodeWithTag("settings_dynamic_colors").fetchSemanticsNode().boundsInRoot
         val style = compose.onNodeWithTag("settings_palette_style").fetchSemanticsNode().boundsInRoot

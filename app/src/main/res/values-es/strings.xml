@@ -1324,4 +1324,21 @@
     <string name="search_calculator_copied">Copiado %1$s</string>
     <string name="settings_wallpaper_effects_home">Aplicar también en la pantalla de inicio</string>
     <string name="settings_wallpaper_effects_home_summary">Mantener visibles los efectos de atenuación y desenfoque en la pantalla de inicio</string>
+    <string name="restart_launcher">Reiniciar el launcher</string>
+    <string name="icon_designer_tray_opacity">Opacidad de la bandeja</string>
+    <string name="icon_designer_tray_shadow">Sombra de la bandeja</string>
+    <string name="popup_hide_during_dnd">Ocultar durante el modo «No molestar»</string>
+    <string name="popup_hide_during_dnd_summary">Las aplicaciones autorizadas para interrumpir el modo «No molestar» siguen apareciendo</string>
+    <string name="clock_battery_status_colors">Usar colores en el estado de la batería</string>
+    <string name="clock_battery_status_colors_summary">Rojo cuando la batería está baja, ámbar mientras el ahorro de batería está activado</string>
+    <string name="lab_block_alphabet_back_swipe">Evitar el retroceso mediante deslizamiento en la lista A-Z</string>
+    <string name="lab_block_alphabet_back_swipe_summary">Con la navegación por gestos, deslizar el dedo desde el borde de la pantalla sobre la lista A-Z desplaza dicha lista, en lugar de volver atrás.</string>
+    <string name="app_stack_appearance">Pila de aplicaciones</string>
+    <string name="app_stack_inherit_size">Usar el tamaño de los iconos de la lista de aplicaciones</string>
+    <string name="app_stack_justify">Justificar</string>
+    <string name="app_stack_shade">Color del fondo</string>
+    <string name="app_stack_follow_wallpaper">Según el fondo de pantalla</string>
+    <string name="app_stack_show_dot">Mostrar el punto de notificación</string>
+    <string name="app_stack_gestures">Gestos en las pilas de aplicaciones</string>
+    <string name="app_stack_show_full_width">Mostrar el ancho completo</string>
 </resources>

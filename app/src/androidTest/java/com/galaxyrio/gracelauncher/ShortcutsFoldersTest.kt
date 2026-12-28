@@ -121,12 +121,19 @@ class ShortcutsFoldersTest {
                     onBack = {})
             }
         }
-        compose.onNodeWithTag("settings_category_productivity").performClick()
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_shortcuts_folders"))
+        fun openSetting(tag: String) {
+            compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).performClick()
+        }
         compose.onNodeWithTag("notifications_access").assertDoesNotExist()
-        compose.onNodeWithTag("settings_shortcuts_folders").performClick()
+        openSetting("settings_category_shortcutsfolders")
         compose.onNodeWithTag("shortcuts_folders_enabled").assertIsOn()
         compose.onNodeWithTag("notifications_access").assertIsDisplayed()
+        compose.onNodeWithTag("popup_silent").assertDoesNotExist()
+        openSetting("settings_popup_notifications")
+        compose.onNodeWithTag("popup_notifications_settings").assertIsDisplayed()
+        compose.onNodeWithTag("notifications_access").assertDoesNotExist()
+        compose.onNodeWithTag("settings_notification_appearance").assertDoesNotExist()
         compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("popup_silent:expanded"))
         compose.onNodeWithTag("popup_silent:hidden").assertIsOn()
             .assert(hasAnyAncestor(hasTestTag("popup_silent")))
@@ -138,11 +145,18 @@ class ShortcutsFoldersTest {
         compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("popup_normal"))
         compose.onNodeWithTag("popup_single_line_previews").assertDoesNotExist()
         compose.onNodeWithTag("popup_multiple_app_previews").assertDoesNotExist()
+        for (tag in listOf("popup_notification_actions", "popup_notification_direct_reply",
+            "popup_notification_suggested_replies", "popup_notification_progress", "popup_hide_during_dnd")) {
+            compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        compose.onNodeWithTag("popup_hide_during_dnd").assertIsOff().performClick().assertIsOn()
         compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("shortcuts_folders_settings").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(state.settings.shortcutsFolders.hideDuringDnd) }
         compose.onNodeWithTag("settings_back").performClick()
-        compose.onNodeWithTag("settings_category_themes").performClick()
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_list_appearance"))
-        compose.onNodeWithTag("settings_list_appearance").performClick()
+        openSetting("settings_category_applistsettings")
+        openSetting("settings_list_appearance")
         compose.onNodeWithTag("list_appearance_controls").assertIsDisplayed()
         compose.onNodeWithTag("notification_preview:list-preview:notification-first:body", true).assertDoesNotExist()
         compose.onNodeWithTag("list_preview_folder").performScrollTo().performClick()
@@ -150,8 +164,9 @@ class ShortcutsFoldersTest {
         compose.onNodeWithTag("notification_preview:list-preview:messages:body", true).assertDoesNotExist()
         compose.onNodeWithTag("folder_popup").performSemanticsAction(SemanticsActions.Dismiss)
         compose.onNodeWithTag("settings_back").performClick()
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_notification_appearance"))
-        compose.onNodeWithTag("settings_notification_appearance").performClick()
+        compose.onNodeWithTag("settings_back").performClick()
+        openSetting("settings_category_shortcutsfolders")
+        openSetting("settings_notification_appearance")
         compose.onNodeWithTag("notification_preview:list-preview:notification-first:body", true).assertExists()
         compose.onNodeWithTag("list_notification_controls").performScrollToNode(hasTestTag("popup_single_line_previews"))
         compose.onNodeWithTag("popup_single_line_previews").assertIsOn().performClick().assertIsOff()
@@ -163,7 +178,7 @@ class ShortcutsFoldersTest {
             assertEquals(NotificationDisplay.ExpandedOnly, state.settings.shortcutsFolders.silentNotifications)
         }
         compose.onNodeWithTag("settings_back").performClick()
-        compose.onNodeWithTag("settings_notification_appearance").performClick()
+        openSetting("settings_notification_appearance")
         compose.onNodeWithTag("list_notification_controls").performScrollToNode(hasTestTag("popup_single_line_previews"))
         compose.onNodeWithTag("popup_single_line_previews").assertIsOff()
         compose.onNodeWithTag("list_notification_controls").performScrollToNode(hasTestTag("popup_multiple_app_previews"))

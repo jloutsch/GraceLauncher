@@ -27,7 +27,7 @@ class ClockStyleSettingsTest {
     private var writes = 0
     private var failSave = false
 
-    private fun show() {
+    private fun showGlance() {
         compose.setContent {
             GraceLauncherTheme(darkTheme = false, dynamicColor = false) {
                 LauncherSettingsScreen(state, LauncherActions(applyClockStyle = {
@@ -37,10 +37,21 @@ class ClockStyleSettingsTest {
                 }), onBack = {})
             }
         }
-        compose.onNodeWithTag("settings_category_themes").performClick()
+        clickSetting("settings_category_glance")
+    }
+    private fun show() {
+        showGlance()
         openEditor()
     }
-    private fun openEditor() = compose.onNodeWithTag("settings_clock_style").performScrollTo().performClick()
+    private fun clickSetting(tag: String) {
+        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
+        compose.onNodeWithTag(tag).performClick()
+    }
+    private fun openEditor() {
+        clickSetting("settings_clock_style")
+        compose.onNodeWithTag("clock_tab:Style").assertIsSelected()
+        control("clock_region_heading:Primary").performClick()
+    }
     private fun control(tag: String): SemanticsNodeInteraction {
         compose.onNodeWithTag("clock_style_controls").performScrollToNode(hasTestTag(tag))
         return compose.onNodeWithTag(tag, useUnmergedTree = true)
@@ -59,6 +70,27 @@ class ClockStyleSettingsTest {
     }
     private fun previewText(): String = compose.onNodeWithTag("clock_style_preview_text", useUnmergedTree = true)
         .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+
+    @Test fun glanceShortcutsOpenTheRequestedModeAndShareOneUnsavedDraft() {
+        showGlance()
+        clickSetting("glance_presets")
+        compose.onNodeWithTag("clock_tab:Presets").assertIsSelected()
+        control("clock_preset_layout").performClick()
+        compose.onNodeWithTag("clock_tab:Style").assertIsSelected()
+        set("clock_region_spacing", 10f)
+        compose.onNodeWithTag("clock_tab:Color").performClick()
+        control("clock_fonts_heading").performClick()
+        control("clock_fonts:Primary").assertIsDisplayed()
+        compose.onNodeWithTag("clock_tab:Style").performClick()
+        assertSliderValue("clock_region_spacing", 10f)
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("clock_unsaved_discard").performClick()
+        compose.runOnIdle { assertEquals(0, writes) }
+        clickSetting("glance_colors")
+        compose.onNodeWithTag("clock_tab:Color").assertIsSelected()
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_glance").assertIsDisplayed()
+    }
 
     @Test fun previewsAreLiveAndPrimaryElementsKeepIndependentValuesUntilApply() {
         show()
@@ -83,7 +115,7 @@ class ClockStyleSettingsTest {
         screenshot("clock-style-single-line.png")
         chooseLines(true)
         compose.onNodeWithTag("clock_style_apply").performClick()
-        compose.onNodeWithTag("settings_themes").assertIsDisplayed()
+        compose.onNodeWithTag("settings_glance").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(1, writes)
             val regions = state.settings.clockStyle.resolvedRegions()
@@ -109,16 +141,16 @@ class ClockStyleSettingsTest {
         set("clock_weight", 700f)
         set("clock_size", 96f)
         set("clock_letter_spacing", 4f)
-        compose.onNodeWithTag("clock_size_reset", useUnmergedTree = true).performScrollTo().performClick().assertIsNotEnabled()
+        control("clock_size_reset").performClick().assertIsNotEnabled()
         assertSliderValue("clock_size", 72f)
         assertSliderValue("clock_weight", 700f)
         assertSliderValue("clock_letter_spacing", 4f)
-        compose.onNodeWithTag("clock_letter_spacing_reset", useUnmergedTree = true).performClick()
-        compose.onNodeWithTag("clock_weight_reset", useUnmergedTree = true).performScrollTo().performClick()
+        control("clock_letter_spacing_reset").performClick()
+        control("clock_weight_reset").performClick()
         assertSliderValue("clock_weight", 300f)
         chooseLines(true)
         set("clock_size", 112f)
-        compose.onNodeWithTag("clock_size_reset", useUnmergedTree = true).performClick()
+        control("clock_size_reset").performClick()
         assertSliderValue("clock_size", 72f)
         compose.onNodeWithTag("settings_back").performClick()
         compose.onNodeWithTag("clock_unsaved_discard").performClick()
@@ -135,7 +167,7 @@ class ClockStyleSettingsTest {
         compose.onNodeWithTag("settings_clock_style_editor").assertIsDisplayed()
         compose.runOnIdle { assertFalse(state.settings.clockStyle.resolvedRegions().stackedClock); failSave = false }
         compose.onNodeWithTag("clock_style_apply").performClick()
-        compose.onNodeWithTag("settings_themes").assertIsDisplayed()
+        compose.onNodeWithTag("settings_glance").assertIsDisplayed()
         compose.runOnIdle { assertTrue(state.settings.clockStyle.resolvedRegions().stackedClock); assertEquals(2, writes) }
     }
 
@@ -144,16 +176,18 @@ class ClockStyleSettingsTest {
         val store = ClockFontStore(context)
         val imported = context.assets.open("fonts/noto_sans.ttf").use { store.importStream(it, "Preview font.ttf") }
         try {
+            state = state.copy(settings = state.settings.copy(fontLibrary =
+                state.settings.fontLibrary.copy(selected = listOf(imported.id))))
             show()
-            compose.onNodeWithTag("clock_font_selector").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("clock_font:${imported.id}").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("clock_font:${imported.id}").performClick()
+            control("clock_font_selector").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(imported.name).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(imported.name).performClick()
             compose.onNodeWithTag("clock_font_selector").assertTextContains(imported.name)
             compose.onNodeWithTag("clock_style_apply").performClick()
             compose.runOnIdle { assertEquals(imported.id, state.settings.clockStyle.resolvedRegions().face(ClockElement.Clock).fontId) }
             openEditor()
-            compose.onNodeWithTag("clock_font_selector").performClick()
-            compose.onNodeWithTag("clock_font:default").performClick()
+            control("clock_font_selector").performClick()
+            compose.onNodeWithText(context.getString(R.string.font_follow_manager)).performClick()
             compose.onNodeWithTag("clock_style_apply").performClick()
             compose.runOnIdle { assertNull(state.settings.clockStyle.resolvedRegions().face(ClockElement.Clock).fontId) }
         } finally { File(context.filesDir, "clock_fonts/${imported.id}").delete() }

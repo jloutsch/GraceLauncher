@@ -231,7 +231,7 @@ class AppNotificationUiTest {
                         })
                     } }, modifier = Modifier.matchParentSize())
                     val scene = rememberNotificationShadeBlur(popupSettings, visible = true)
-                    NotificationShadeBlurSurface(scene, popupSettings.indicatorStyle.shadeBlurRadius.dp, Modifier.matchParentSize())
+                    NotificationShadeBlurSurface(scene, Modifier.matchParentSize())
                     CompositionLocalProvider(LocalNotificationShadeBlur provides scene, LocalPopupGestureSettings provides popupSettings) {
                         LauncherAppRow(sample, {}, {}, Modifier.padding(start = 24.dp, top = rowTop).width(248.dp)
                             .onGloballyPositioned { node ->

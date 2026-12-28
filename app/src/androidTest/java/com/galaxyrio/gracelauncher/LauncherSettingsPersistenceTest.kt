@@ -13,6 +13,7 @@ import com.galaxyrio.gracelauncher.data.MaterialColorRole
 import com.galaxyrio.gracelauncher.data.WallpaperBrightness
 import com.galaxyrio.gracelauncher.data.IconShape
 import com.galaxyrio.gracelauncher.data.ListAppearance
+import com.galaxyrio.gracelauncher.data.RightScreen
 import com.galaxyrio.gracelauncher.data.IconDisplaySettings
 import com.galaxyrio.gracelauncher.data.IconDisplayStyle
 import com.galaxyrio.gracelauncher.data.IconDotColor
@@ -118,6 +119,20 @@ class LauncherSettingsPersistenceTest {
         openRepository().mutateSettings { it.copy(allowScreenRotation = true) }
         assertEquals(migrated.copy(rememberScreenPosition = true, allowScreenRotation = true),
             withTimeout(10_000) { openRepository().snapshots.first().settings })
+    }
+
+    @Test
+    fun wideHomeSettingsDefaultForOlderLayoutsAndSurviveListEdits() = runBlocking {
+        val legacy = ListAppearance.decode("""{"sidePadding":36}""")
+        assertTrue(legacy.dualColumnHome)
+        assertEquals(RightScreen.Widget, legacy.rightScreen)
+        assertEquals(RightScreen.Widget, ListAppearance.decode("""{"rightScreen":"Unknown"}""").rightScreen)
+
+        val split = legacy.copy(dualColumnHome = false, rightScreen = RightScreen.AppList)
+        openRepository().mutateSettings { it.copy(listAppearance = split) }
+        openRepository().mutateSettings { it.copy(listAppearance = it.listAppearance.copy(sidePadding = 48)) }
+        val saved = withTimeout(10_000) { openRepository().snapshots.first().settings.listAppearance }
+        assertEquals(split.copy(sidePadding = 48), saved)
     }
 
     @Test

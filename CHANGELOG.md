@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2
+
+- Reworked the Settings pages.
+- Added initial layout support for foldable devices and tablets.
+- Made small improvements to App Stack display.
+- Fixed minor color issues, including text colors in Pop-ups when using custom fonts.
+- Fixed a crash when removing duplicate app package names.
+
 ## 1.3.1
 
 - Added more home screen notification styles and new notification indicators.

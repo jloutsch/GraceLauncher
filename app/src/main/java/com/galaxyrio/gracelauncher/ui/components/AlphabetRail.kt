@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import com.galaxyrio.gracelauncher.ui.theme.FontShadowText as Text
 import androidx.compose.runtime.Composable
@@ -119,6 +120,8 @@ fun AlphabetRail(
     doubleTapIntervalMs: Int? = null,
     categorySections: Map<String, AppCategory> = emptyMap(),
     showRightTouchArea: Boolean = false,
+    /** Keep the gesture navigation back swipe from stealing scrubs that start at the screen edge. */
+    blockBackGesture: Boolean = false,
 ) {
     if (letters.isEmpty()) return
     val appearance = LocalLauncherAppearance.current
@@ -185,7 +188,8 @@ fun AlphabetRail(
 
     // Ignoring events inside a disabled pointer handler still blocks siblings below
     // this overlay. Detach it so widget resize handles can receive the initial down.
-    fun touchSurface(fromStart: Boolean) = if (!enabled) Modifier else Modifier.pointerInput(
+    fun touchSurface(fromStart: Boolean) = if (!enabled) Modifier else Modifier
+        .then(if (blockBackGesture) Modifier.systemGestureExclusion() else Modifier).pointerInput(
         entries, fromStart, onDoubleTap != null, doubleTapIntervalMs, doubleTapSlop,
     ) {
         val doubleTapTimeout = doubleTapIntervalMs?.coerceIn(150, 700)?.toLong()

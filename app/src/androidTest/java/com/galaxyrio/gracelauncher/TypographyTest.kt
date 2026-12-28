@@ -112,10 +112,18 @@ class TypographyTest {
         val titles = compose.onAllNodesWithText(string(R.string.settings_title), useUnmergedTree = true)
         assertTrue(titles.fetchSemanticsNodes().isNotEmpty())
         repeat(titles.fetchSemanticsNodes().size) { assertTextFamily(titles[it]) }
-        assertTextFamily(compose.onNodeWithText(string(R.string.settings_productivity_summary), useUnmergedTree = true))
-        compose.onNodeWithTag("settings_category_themes").performClick()
+        fun setting(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
+            return compose.onNodeWithTag(tag)
+        }
+        setting("settings_category_glance")
+        assertTextFamily(compose.onNodeWithText(string(R.string.settings_glance_description), useUnmergedTree = true))
+        setting("settings_category_themes").performClick()
+        setting("settings_dynamic_colors")
         assertTextFamily(compose.onNodeWithText(string(R.string.settings_dynamic_colors_summary), useUnmergedTree = true))
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_hide_status_bar"))
+        compose.onNodeWithTag("settings_back").performClick()
+        setting("settings_category_homescreen").performClick()
+        setting("settings_hide_status_bar")
         val description = compose.onNodeWithText(string(R.string.settings_hide_status_bar_summary), useUnmergedTree = true)
         assertTextFamily(description)
         saveScreenshot("typography-settings.png")

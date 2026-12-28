@@ -34,14 +34,12 @@ internal fun ShortcutsFoldersSettingsScreen(uiState: LauncherUiState, actions: L
     navigate: (SettingsPage) -> Unit) {
     val settings = uiState.settings.shortcutsFolders
     var requestAccess by rememberSaveable { mutableStateOf(false) }
-    fun update(change: (ShortcutsFoldersSettings) -> ShortcutsFoldersSettings) =
-        actions.updateSettings { it.copy(shortcutsFolders = change(it.shortcutsFolders)) }
 
     SettingsScaffold(stringResource(R.string.popups_title), "shortcuts_folders_settings", onBack) { padding ->
         SettingsList(padding) {
             animatedSettingsItem("shortcuts_folders_enabled") {
                 SettingsFeatureBanner(stringResource(R.string.shortcuts_folders_enable), settings.enabled, "shortcuts_folders_enabled") { value ->
-                    update { it.copy(enabled = value) }
+                    actions.updateSettings { it.copy(shortcutsFolders = it.shortcutsFolders.copy(enabled = value)) }
                 }
             }
             if (!uiState.media.hasAccess) animatedSettingsItem("notifications_access") {
@@ -52,52 +50,42 @@ internal fun ShortcutsFoldersSettingsScreen(uiState: LauncherUiState, actions: L
                 }
             }
             animatedSettingsItem("notifications_heading") { SettingsHeading(stringResource(R.string.popup_notifications_heading)) }
-            animatedSettingsItem("popup_silent") {
-                NotificationDisplayItem(stringResource(R.string.popup_silent_notifications),
-                    settings.silentNotifications, settings.enabled, 0, 6, "popup_silent") { mode ->
-                    update { it.copy(silentNotifications = mode) }
+            animatedSettingsItem("popup_notifications") {
+                SettingsActionItem(stringResource(R.string.settings_popup_notifications),
+                    stringResource(if (settings.enabled) R.string.settings_popup_notifications_summary
+                        else R.string.settings_popup_notifications_disabled),
+                    0, 2, "settings_popup_notifications", enabled = settings.enabled) {
+                    navigate(SettingsPage.PopupNotifications)
                 }
             }
-            animatedSettingsItem("popup_normal") {
-                NotificationDisplayItem(stringResource(R.string.popup_normal_notifications),
-                    settings.normalNotifications, settings.enabled, 1, 6, "popup_normal") { mode ->
-                    update { it.copy(normalNotifications = mode) }
-                }
-            }
-            animatedSettingsItem("popup_notification_actions") {
-                SettingsToggleItem(stringResource(R.string.popup_notification_actions), null,
-                    settings.notificationActions, 2, 6, "popup_notification_actions", enabled = settings.enabled) { value ->
-                    update { it.copy(notificationActions = value) }
-                }
-            }
-            animatedSettingsItem("popup_notification_direct_reply") {
-                SettingsToggleItem(stringResource(R.string.popup_notification_direct_reply), null,
-                    settings.notificationDirectReply, 3, 6, "popup_notification_direct_reply", enabled = settings.enabled) { value ->
-                    update { it.copy(notificationDirectReply = value) }
-                }
-            }
-            animatedSettingsItem("popup_notification_suggested_replies") {
-                SettingsToggleItem(stringResource(R.string.popup_notification_suggested_replies), null,
-                    settings.notificationSuggestedReplies, 4, 6, "popup_notification_suggested_replies", enabled = settings.enabled) { value ->
-                    update { it.copy(notificationSuggestedReplies = value) }
-                }
-            }
-            animatedSettingsItem("popup_notification_progress") {
-                SettingsToggleItem(stringResource(R.string.popup_notification_progress), null,
-                    settings.notificationProgress, 5, 6, "popup_notification_progress", enabled = settings.enabled) { value ->
-                    update { it.copy(notificationProgress = value) }
-                }
+            animatedSettingsItem("notification_appearance") {
+                SettingsActionItem(stringResource(R.string.settings_popup_appearance), stringResource(R.string.settings_popup_appearance_summary),
+                    1, 2, "settings_notification_appearance") { navigate(SettingsPage.NotificationAppearance) }
             }
             animatedSettingsItem("popup_gestures_heading") { SettingsHeading(stringResource(R.string.popup_gestures_heading)) }
             animatedSettingsItem("open_list_gesture") {
-                SettingsActionItem(stringResource(R.string.popup_list_gesture), null, 0, 2, "open_list_gesture") {
+                SettingsActionItem(stringResource(R.string.popup_list_gesture), null, 0, 3, "open_list_gesture") {
                     navigate(SettingsPage.ListPopupGestures)
                 }
             }
             animatedSettingsItem("open_inside_popup_gesture") {
-                SettingsActionItem(stringResource(R.string.popup_inside_gesture), null, 1, 2, "open_inside_popup_gesture") {
+                SettingsActionItem(stringResource(R.string.popup_inside_gesture), null, 1, 3, "open_inside_popup_gesture") {
                     navigate(SettingsPage.InsidePopupGestures)
                 }
+            }
+            animatedSettingsItem("open_app_stack_gesture") {
+                SettingsActionItem(stringResource(R.string.app_stack_gestures), null, 2, 3, "open_app_stack_gesture") {
+                    navigate(SettingsPage.AppStackGestures)
+                }
+            }
+            animatedSettingsItem("popup_advanced_heading") { SettingsHeading(stringResource(R.string.settings_advanced)) }
+            animatedSettingsItem("popup_swipe") {
+                SettingsActionItem(stringResource(R.string.settings_popup_swipe), stringResource(R.string.settings_popup_swipe_summary),
+                    0, 2, "lab_open_popup") { navigate(SettingsPage.LabPopup) }
+            }
+            animatedSettingsItem("popup_dismiss") {
+                SettingsActionItem(stringResource(R.string.lab_swipe_dismiss), stringResource(R.string.settings_dismiss_summary),
+                    1, 2, "lab_open_dismiss") { navigate(SettingsPage.LabDismiss) }
             }
         }
     }
@@ -117,17 +105,75 @@ internal fun ShortcutsFoldersSettingsScreen(uiState: LauncherUiState, actions: L
 }
 
 @Composable
+internal fun PopupNotificationsSettings(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit) {
+    val settings = uiState.settings.shortcutsFolders
+    fun update(change: (ShortcutsFoldersSettings) -> ShortcutsFoldersSettings) =
+        actions.updateSettings { it.copy(shortcutsFolders = change(it.shortcutsFolders)) }
+
+    SettingsScaffold(stringResource(R.string.settings_popup_notifications), "popup_notifications_settings", onBack) { padding ->
+        SettingsList(padding) {
+            animatedSettingsItem("popup_silent") {
+                NotificationDisplayItem(stringResource(R.string.popup_silent_notifications),
+                    settings.silentNotifications, settings.enabled, 0, 7, "popup_silent") { mode ->
+                    update { it.copy(silentNotifications = mode) }
+                }
+            }
+            animatedSettingsItem("popup_normal") {
+                NotificationDisplayItem(stringResource(R.string.popup_normal_notifications),
+                    settings.normalNotifications, settings.enabled, 1, 7, "popup_normal") { mode ->
+                    update { it.copy(normalNotifications = mode) }
+                }
+            }
+            animatedSettingsItem("popup_notification_actions") {
+                SettingsToggleItem(stringResource(R.string.popup_notification_actions), null,
+                    settings.notificationActions, 2, 7, "popup_notification_actions", enabled = settings.enabled) { value ->
+                    update { it.copy(notificationActions = value) }
+                }
+            }
+            animatedSettingsItem("popup_notification_direct_reply") {
+                SettingsToggleItem(stringResource(R.string.popup_notification_direct_reply), null,
+                    settings.notificationDirectReply, 3, 7, "popup_notification_direct_reply", enabled = settings.enabled) { value ->
+                    update { it.copy(notificationDirectReply = value) }
+                }
+            }
+            animatedSettingsItem("popup_notification_suggested_replies") {
+                SettingsToggleItem(stringResource(R.string.popup_notification_suggested_replies), null,
+                    settings.notificationSuggestedReplies, 4, 7, "popup_notification_suggested_replies", enabled = settings.enabled) { value ->
+                    update { it.copy(notificationSuggestedReplies = value) }
+                }
+            }
+            animatedSettingsItem("popup_notification_progress") {
+                SettingsToggleItem(stringResource(R.string.popup_notification_progress), null,
+                    settings.notificationProgress, 5, 7, "popup_notification_progress", enabled = settings.enabled) { value ->
+                    update { it.copy(notificationProgress = value) }
+                }
+            }
+            animatedSettingsItem("popup_hide_during_dnd") {
+                SettingsToggleItem(stringResource(R.string.popup_hide_during_dnd), stringResource(R.string.popup_hide_during_dnd_summary),
+                    settings.hideDuringDnd, 6, 7, "popup_hide_during_dnd", enabled = settings.enabled) { value ->
+                    update { it.copy(hideDuringDnd = value) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun PopupGestureSettingsScreen(uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
     scope: PopupGestureScope) {
     val settings = uiState.settings.shortcutsFolders
-    val title = if (scope == PopupGestureScope.List) R.string.popup_list_gesture else R.string.popup_inside_gesture
+    val title = when (scope) {
+        PopupGestureScope.List -> R.string.popup_list_gesture
+        PopupGestureScope.InsidePopup -> R.string.popup_inside_gesture
+        PopupGestureScope.AppStack -> R.string.app_stack_gestures
+    }
     fun update(gesture: PopupGesture, change: (PopupGestureActions) -> PopupGestureActions) = actions.updateSettings {
         val current = it.shortcutsFolders
         it.copy(shortcutsFolders = current.withGesture(gesture, change(current.gesture(gesture, scope)), scope))
     }
     SettingsScaffold(stringResource(title), "popup_gestures_${scope.name}", onBack) { padding ->
         SettingsList(padding) {
-            PopupGesture.entries.forEach { gesture ->
+            scope.gestures.forEach { gesture ->
                 animatedSettingsItem("popup_gesture:${gesture.id}") {
                     val options = settings.gesture(gesture, scope).normalized()
                     val order = if (scope == PopupGestureScope.InsidePopup) options.order

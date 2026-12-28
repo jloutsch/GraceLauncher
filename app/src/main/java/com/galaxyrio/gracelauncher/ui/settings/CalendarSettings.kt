@@ -18,7 +18,8 @@ import com.galaxyrio.gracelauncher.ui.ScheduleStatus
 @Composable
 internal fun CalendarSettings(
     uiState: LauncherUiState, actions: LauncherActions, onBack: () -> Unit,
-    onCalendars: () -> Unit = {}, onCalendarApp: () -> Unit = {}, onTasks: () -> Unit = {}, onAppearance: () -> Unit = {},
+    onCalendars: () -> Unit = {}, onCalendarApp: () -> Unit = {}, onTasks: () -> Unit = {},
+    navigate: (SettingsPage) -> Unit,
 ) {
     val calendar = uiState.settings.calendar
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
@@ -51,8 +52,7 @@ internal fun CalendarSettings(
             }, onDismiss = { dialog = null },
         )
     }
-    SettingsScaffold(stringResource(R.string.settings_calendar_agenda), "settings_calendar", onBack,
-        actions = { SettingsAppearanceAction(onAppearance) }) { padding ->
+    SettingsScaffold(stringResource(R.string.settings_calendar_agenda), "settings_calendar", onBack) { padding ->
         SettingsList(padding) {
             item {
                 SettingsFeatureBanner(stringResource(R.string.calendar_enable), uiState.settings.calendarAgenda, "calendar_agenda") { enabled ->
@@ -115,6 +115,8 @@ internal fun CalendarSettings(
                 SettingsActionItem(stringResource(R.string.tasks_org), tasksStatusSummary(uiState.tasks.status),
                     0, 1, "calendar_tasks_org", onClick = onTasks)
             }
+            relatedSettings(navigate, SettingsPage.Glance to R.string.settings_glance,
+                SettingsPage.AgendaAppearance to R.string.settings_agenda_panel)
         }
     }
 }

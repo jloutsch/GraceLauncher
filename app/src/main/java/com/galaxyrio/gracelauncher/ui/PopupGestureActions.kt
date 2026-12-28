@@ -14,6 +14,9 @@ import com.galaxyrio.gracelauncher.data.notifications.AppNotification
 
 internal data class PopupGestureTarget(val app: LauncherApp, val notification: AppNotification? = null)
 
+internal fun LauncherApp.popupGestureScope(otherwise: PopupGestureScope = PopupGestureScope.List) =
+    if (isAppStack) PopupGestureScope.AppStack else otherwise
+
 /** Notification operations use the touched revision; opening a pop-up uses the row owner. */
 internal fun LauncherUiState.popupGestureTarget(owner: LauncherApp, notification: AppNotification?): PopupGestureTarget? {
     if (notification == null) return findItem(owner.key)?.let { PopupGestureTarget(it) }
@@ -54,7 +57,7 @@ private fun LauncherUiState.needsPopupShortcuts(owner: LauncherApp): Boolean {
 /** Optimistic only while shortcuts are loading; execution checks again before falling through. */
 internal fun LauncherUiState.resolvePopupGesture(
     owner: LauncherApp, gesture: PopupGesture, notification: AppNotification?,
-    scope: PopupGestureScope = PopupGestureScope.List, canOpenPopup: Boolean = true,
+    scope: PopupGestureScope = owner.popupGestureScope(), canOpenPopup: Boolean = true,
     cachedShortcuts: (LauncherApp) -> ShortcutResult?,
 ): PopupGestureAction? {
     val options = settings.shortcutsFolders
@@ -101,7 +104,7 @@ internal suspend fun performPopupGesture(
     canContinue: () -> Boolean,
     openPopup: (LauncherApp) -> Boolean, launchItem: (LauncherApp) -> Boolean,
     confirmDismiss: suspend (List<AppNotification>) -> Boolean = { true },
-    scope: PopupGestureScope = PopupGestureScope.List, canOpenPopup: Boolean = true,
+    scope: PopupGestureScope = owner.popupGestureScope(), canOpenPopup: Boolean = true,
     onNotificationOpened: () -> Unit = {},
 ): Boolean {
     if (scope == PopupGestureScope.InsidePopup && owner.shortcut != null) return false
